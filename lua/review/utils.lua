@@ -39,12 +39,12 @@ function M.relative_to_root(path)
   if not root or not path or path == "" then
     return nil
   end
-  local abs = vim.uv.fs_realpath(vim.fn.fnamemodify(path, ":p")) or vim.fn.fnamemodify(path, ":p")
-  if abs == root then
-    return nil
-  end
-  if abs:sub(1, #root + 1) == root .. "/" then
-    return M.normalize_path(abs:sub(#root + 2))
+  local abs = vim.fn.fnamemodify(path, ":p")
+  root = vim.fs.normalize(root, { expand_env = false })
+  abs = vim.fs.normalize(vim.uv.fs_realpath(abs) or abs, { expand_env = false })
+  local prefix = root:gsub("/$", "") .. "/"
+  if abs ~= root and vim.startswith(abs, prefix) then
+    return abs:sub(#prefix + 1)
   end
   return nil
 end
