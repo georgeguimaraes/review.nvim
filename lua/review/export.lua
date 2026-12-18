@@ -150,8 +150,11 @@ function M.to_sidekick()
     return
   end
 
-  local markdown = M.generate_markdown()
-  sidekick_cli.send({ msg = markdown })
+  -- Sidekick expands braces in prompt templates. Send literal text chunks.
+  local text = vim.tbl_map(function(line)
+    return { { line } }
+  end, vim.split(M.generate_markdown(), "\n"))
+  sidekick_cli.send({ text = text })
   notify(string.format("Sent %d comment(s) to sidekick", count), vim.log.levels.INFO)
 end
 

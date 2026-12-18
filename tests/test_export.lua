@@ -15,6 +15,18 @@ local T = MiniTest.new_set({
   },
 })
 
+T["Sidekick receives literal Markdown without prompt expansion"] = function()
+  store.add("api.lua", 2, "note", "Keep {file} and {x = 1}\nSecond line")
+  local original, sent = package.loaded["sidekick.cli"], nil
+  package.loaded["sidekick.cli"] = { send = function(opts) sent = opts end }
+  local ok, err = pcall(export.to_sidekick)
+  package.loaded["sidekick.cli"] = original
+  assert(ok, err)
+  eq(sent.msg, nil)
+  local lines = vim.tbl_map(function(line) return line[1][1] end, sent.text)
+  eq(table.concat(lines, "\n"), export.generate_markdown())
+end
+
 T["generate_markdown"] = MiniTest.new_set()
 
 T["generate_markdown"]["returns empty message when no comments"] = function()
