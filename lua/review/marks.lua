@@ -105,9 +105,6 @@ local function build_comment_box(text, type_name, hl, width)
   return virt_lines
 end
 
----@param bufnr number
----@param side? "old"|"new"
----@param file_override? string file path to use directly instead of parsing buffer name
 ---@type table<number, table<string, {start: number, stop: number|nil}>> extmark ids by buffer and comment id
 local tracked = {}
 
@@ -132,7 +129,11 @@ local function current_rows(bufnr)
   return rows
 end
 
-function M.render_for_buffer(bufnr, side, file_override)
+---@param bufnr number
+---@param side? "old"|"new"
+---@param file_override? string file path to use directly instead of parsing buffer name
+---@param commit? string
+function M.render_for_buffer(bufnr, side, file_override, commit)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
     return
   end
@@ -160,7 +161,7 @@ function M.render_for_buffer(bufnr, side, file_override)
     return
   end
 
-  local comments = store.get_for_file(file, side)
+  local comments = store.get_for_file(file, side, commit)
 
   local rows = current_rows(bufnr)
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
@@ -266,7 +267,8 @@ end
 ---@param mod_buf number
 ---@param orig_file string|nil
 ---@param mod_file string|nil
-function M.align_buffers(orig_buf, mod_buf, orig_file, mod_file)
+---@param commit? string
+function M.align_buffers(orig_buf, mod_buf, orig_file, mod_file, commit)
   if orig_buf and vim.api.nvim_buf_is_valid(orig_buf) then
     vim.api.nvim_buf_clear_namespace(orig_buf, ns_padding, 0, -1)
   end
@@ -288,7 +290,7 @@ function M.align_buffers(orig_buf, mod_buf, orig_file, mod_file)
     local width = text_width(bufnr)
     local rows = current_rows(bufnr)
     local map = {}
-    for _, comment in ipairs(store.get_for_file(file, side)) do
+    for _, comment in ipairs(store.get_for_file(file, side, commit)) do
       if comment.line ~= 0 and (comment.side or "new") == side then
         local height, attach_line = comment_box_height(comment, width)
         local row = rows[comment.id]
@@ -336,15 +338,16 @@ function M.refresh()
 
   local orig_buf, mod_buf = hooks.get_buffers()
   local orig_path, mod_path = hooks.get_paths()
+  local commit = hooks.get_commit()
   if orig_buf then
-    M.render_for_buffer(orig_buf, "old", orig_path)
+    M.render_for_buffer(orig_buf, "old", orig_path, commit)
   end
   if mod_buf then
-    M.render_for_buffer(mod_buf, "new", mod_path)
+    M.render_for_buffer(mod_buf, "new", mod_path, commit)
   end
 
   if orig_buf and mod_buf and (orig_path or mod_path) then
-    M.align_buffers(orig_buf, mod_buf, orig_path, mod_path)
+    M.align_buffers(orig_buf, mod_buf, orig_path, mod_path, commit)
   end
 end
 

@@ -1,6 +1,7 @@
 local M = {}
 
 local storage = require("review.storage")
+local config = require("review.config")
 
 ---@class Comment
 ---@field id string
@@ -11,18 +12,23 @@ local storage = require("review.storage")
 ---@field type "note"|"suggestion"|"issue"|"praise"
 ---@field text string
 ---@field created_at number
+---@field commit? string full commit hash for history notes
 ---@field branch? string branch checked out when the comment was made
 
 ---@type table<string, Comment[]>
 M.comments = {}
 
 local id_counter = 0
-local loaded = false
+local loaded_root
 
 ---@return string
 local function generate_id()
   id_counter = id_counter + 1
   return string.format("comment_%d_%d", os.time(), id_counter)
+end
+
+local function sequence(comment)
+  return tonumber(comment.id:match("^comment_%d+_(%d+)$")) or 0
 end
 
 local function persist()
@@ -32,24 +38,23 @@ end
 function M.reset()
   M.comments = {}
   id_counter = 0
-  loaded = false
+  loaded_root = nil
 end
 
 function M.load()
-  if loaded then
-    return
+  local root = require("review.utils").project_root()
+  if loaded_root == root then
+    return false
   end
   M.comments = storage.load()
   -- Update id_counter to avoid collisions
   for _, comments in pairs(M.comments) do
     for _, comment in ipairs(comments) do
-      local num = tonumber(comment.id:match("comment_%d+_(%d+)"))
-      if num and num > id_counter then
-        id_counter = num
-      end
+      id_counter = math.max(id_counter, sequence(comment))
     end
   end
-  loaded = true
+  loaded_root = root
+  return true
 end
 
 ---@param file string
@@ -58,8 +63,9 @@ end
 ---@param text string
 ---@param line_end? number
 ---@param side? "old"|"new"
+---@param commit? string
 ---@return Comment
-function M.add(file, line, type, text, line_end, side)
+function M.add(file, line, type, text, line_end, side, commit)
   if not M.comments[file] then
     M.comments[file] = {}
   end
@@ -74,6 +80,7 @@ function M.add(file, line, type, text, line_end, side)
     text = text,
     created_at = os.time(),
     branch = storage.git_branch(),
+    commit = commit,
   }
 
   table.insert(M.comments[file], comment)
@@ -96,15 +103,12 @@ end
 
 ---@param file string
 ---@param side? "old"|"new"
+---@param commit? string
 ---@return Comment[]
-function M.get_for_file(file, side)
-  local comments = M.comments[file] or {}
-  if not side then
-    return comments
-  end
+function M.get_for_file(file, side, commit)
   local filtered = {}
-  for _, comment in ipairs(comments) do
-    if comment.line == 0 or (comment.side or "new") == side then
+  for _, comment in ipairs(M.comments[file] or {}) do
+    if comment.commit == commit and (not side or comment.line == 0 or (comment.side or "new") == side) then
       table.insert(filtered, comment)
     end
   end
@@ -112,47 +116,31 @@ function M.get_for_file(file, side)
 end
 
 ---@param file string
+---@param commit? string
 ---@return Comment|nil
-function M.get_file_comment(file)
-  local comments = M.comments[file] or {}
-  for _, comment in ipairs(comments) do
-    if comment.line == 0 then
-      return comment
-    end
-  end
-  return nil
+function M.get_file_comment(file, commit)
+  return M.get_at_line(file, 0, nil, commit)
 end
 
 ---@param file string
 ---@param line number
 ---@param side? "old"|"new"
+---@param commit? string
 ---@return Comment|nil
-function M.get_at_line(file, line, side)
-  local comments = M.comments[file] or {}
-  for _, comment in ipairs(comments) do
-    local line_end = comment.line_end or comment.line
-    if line >= comment.line and line <= line_end then
-      if not side or (comment.side or "new") == side then
-        return comment
-      end
-    end
-  end
-  return nil
+function M.get_at_line(file, line, side, commit)
+  return M.get_overlapping(file, line, line, side, commit)
 end
 
 ---@param file string
 ---@param start_line number
 ---@param end_line number
 ---@param side? "old"|"new"
+---@param commit? string
 ---@return Comment|nil
-function M.get_overlapping(file, start_line, end_line, side)
-  local comments = M.comments[file] or {}
-  for _, comment in ipairs(comments) do
-    local c_end = comment.line_end or comment.line
-    if comment.line <= end_line and c_end >= start_line then
-      if not side or (comment.side or "new") == side then
-        return comment
-      end
+function M.get_overlapping(file, start_line, end_line, side, commit)
+  for _, comment in ipairs(M.get_for_file(file, side, commit)) do
+    if comment.line <= end_line and (comment.line_end or comment.line) >= start_line then
+      return comment
     end
   end
   return nil
@@ -212,6 +200,20 @@ function M.delete(id)
   return false
 end
 
+local function by_file(a, b)
+  if a.file ~= b.file then
+    return a.file < b.file
+  end
+  return a.line < b.line
+end
+
+local function by_created(a, b)
+  if a.created_at ~= b.created_at then
+    return a.created_at < b.created_at
+  end
+  return sequence(a) < sequence(b)
+end
+
 ---@return Comment[]
 function M.get_all()
   local all = {}
@@ -220,12 +222,14 @@ function M.get_all()
       table.insert(all, comment)
     end
   end
-  table.sort(all, function(a, b)
-    if a.file ~= b.file then
-      return a.file < b.file
-    end
-    return a.line < b.line
-  end)
+  local sort = config.get().export.sort
+  if sort == "created" then
+    table.sort(all, by_created)
+  elseif type(sort) == "function" then
+    table.sort(all, sort)
+  else
+    table.sort(all, by_file)
+  end
   return all
 end
 

@@ -17,25 +17,23 @@ local function is_enabled(key)
   return key ~= nil and key ~= false and key ~= ""
 end
 
---- Delete a keymap from a buffer if it exists
----@param bufnr number
----@param mode string
----@param lhs string|nil
-local function del_keymap(bufnr, mode, lhs)
-  if lhs and vim.api.nvim_buf_is_valid(bufnr) then
-    pcall(vim.keymap.del, mode, lhs, { buffer = bufnr })
-  end
-end
-
---- Delete all tracked keymaps from a buffer
----@param bufnr number
 local function clear_buffer_keymaps(bufnr)
   local tracked = keymapped_buffers[bufnr]
-  if tracked then
-    for _, entry in ipairs(tracked) do
-      del_keymap(bufnr, entry[1], entry[2])
-    end
+  if not tracked or not vim.api.nvim_buf_is_loaded(bufnr) then
+    return
   end
+  vim.api.nvim_buf_call(bufnr, function()
+    for i = #tracked, 1, -1 do
+      local entry = tracked[i]
+      local current = vim.fn.maparg(entry.lhs, entry.mode, false, true)
+      if current.buffer == 1 and (current.callback or current.rhs) == entry.rhs then
+        vim.keymap.del(entry.mode, entry.lhs, { buffer = bufnr })
+        if entry.previous.buffer == 1 then
+          vim.fn.mapset(entry.mode, false, entry.previous)
+        end
+      end
+    end
+  end)
 end
 
 --- Format a keymap string for display
@@ -113,9 +111,10 @@ local function show_help()
 
   entry("next_comment", "Next comment", nav_entries)
   entry("prev_comment", "Previous comment", nav_entries)
-  entry(readonly and "readonly_toggle_reviewed" or "toggle_reviewed", "Mark file reviewed, go to next", nav_entries)
-  entry("next_file", "Next unreviewed file", nav_entries)
-  entry("prev_file", "Previous unreviewed file", nav_entries)
+  local item = hooks.get_history(vim.api.nvim_get_current_tabpage()) and "commit" or "file"
+  entry(readonly and "readonly_toggle_reviewed" or "toggle_reviewed", "Mark " .. item .. " reviewed, go to next", nav_entries)
+  entry("next_file", "Next unreviewed " .. item, nav_entries)
+  entry("prev_file", "Previous unreviewed " .. item, nav_entries)
   local ok_cd, cd_config = pcall(require, "codediff.config")
   local view_keys = ok_cd and cd_config.options.keymaps and cd_config.options.keymaps.view or {}
   if is_enabled(view_keys.next_file) and is_enabled(view_keys.prev_file) then
@@ -218,25 +217,32 @@ local function set_buffer_keymaps(bufnr)
   local readonly = cfg.codediff.readonly
   local mapped = {}
 
-  local function set(lhs, rhs, desc)
+  local function map(mode, lhs, rhs, desc)
     if is_enabled(lhs) then
-      vim.keymap.set("n", lhs, rhs, { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = desc })
-      table.insert(mapped, { "n", lhs })
+      local previous = vim.fn.maparg(lhs, mode, false, true)
+      vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = desc })
+      table.insert(mapped, { mode = mode, lhs = lhs, rhs = rhs, previous = previous })
     end
+  end
+
+  local function set(lhs, rhs, desc)
+    map("n", lhs, rhs, desc)
   end
 
   local function set_visual(lhs, rhs, desc)
-    if is_enabled(lhs) then
-      vim.keymap.set("x", lhs, rhs, { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = desc })
-      table.insert(mapped, { "x", lhs })
-    end
+    map("x", lhs, rhs, desc)
   end
 
-  -- File navigation: skip files marked as reviewed. With no marks, use
-  -- codediff's own navigation (it honours cycle_next_file).
+  local tabpage = vim.api.nvim_get_current_tabpage()
+  local history = hooks.get_history(tabpage)
+  local item = history and "commit" or "file"
   local function navigate(direction)
     return function()
-      local explorer_obj = hooks.get_explorer(vim.api.nvim_get_current_tabpage())
+      if history then
+        require("review.history").navigate(history, direction)
+        return
+      end
+      local explorer_obj = hooks.get_explorer(tabpage)
       if not explorer_obj then return end
       local handled, moved = reviewed.skip_to_unreviewed(explorer_obj, direction)
       if not handled then
@@ -250,7 +256,11 @@ local function set_buffer_keymaps(bufnr)
   end
 
   local function toggle_reviewed()
-    local explorer_obj = hooks.get_explorer(vim.api.nvim_get_current_tabpage())
+    if history then
+      require("review.history").toggle_current(history)
+      return
+    end
+    local explorer_obj = hooks.get_explorer(tabpage)
     if explorer_obj and reviewed.toggle_current(explorer_obj) then
       vim.defer_fn(jump_to_first_hunk, 100)
     end
@@ -263,7 +273,7 @@ local function set_buffer_keymaps(bufnr)
     set(km.readonly_add_file, function() comments.file_comment() end, "File comment")
     set(km.readonly_delete, function() comments.delete_at_cursor() end, "Delete comment")
     set(km.readonly_edit, function() comments.edit_at_cursor() end, "Edit comment")
-    set(km.readonly_toggle_reviewed, toggle_reviewed, "Toggle file reviewed")
+    set(km.readonly_toggle_reviewed, toggle_reviewed, "Toggle " .. item .. " reviewed")
     set(km.list_comments, function() comments.list() end, "List all comments")
     set(km.export_clipboard, function() export.to_clipboard() end, "Export to clipboard")
     set(km.send_sidekick, function() export.to_sidekick() end, "Send to sidekick")
@@ -285,14 +295,17 @@ local function set_buffer_keymaps(bufnr)
     set(km.add_file_comment, function() comments.file_comment() end, "File comment")
     set(km.delete_comment, function() comments.delete_at_cursor() end, "Delete comment")
     set(km.edit_comment, function() comments.edit_at_cursor() end, "Edit comment")
-    set(km.toggle_reviewed, toggle_reviewed, "Toggle file reviewed")
+    set(km.toggle_reviewed, toggle_reviewed, "Toggle " .. item .. " reviewed")
   end
 
   -- Navigation and close - available in both modes (or edit mode only for nav)
-  set(km.next_file, navigate("next"), "Next file")
-  set(km.prev_file, navigate("prev"), "Previous file")
+  set(km.next_file, navigate("next"), "Next " .. item)
+  set(km.prev_file, navigate("prev"), "Previous " .. item)
   set(km.toggle_file_panel, function()
-    local tabpage = vim.api.nvim_get_current_tabpage()
+    if history then
+      require("codediff.ui.history").toggle_visibility(history)
+      return
+    end
     local explorer_obj = hooks.get_explorer(tabpage)
     if explorer_obj then
       require("codediff.ui.explorer").toggle_visibility(explorer_obj)
@@ -322,18 +335,22 @@ function M.setup_keymaps(tabpage)
   end
   augroup = vim.api.nvim_create_augroup("review_keymaps", { clear = true })
 
-  -- Clear keymaps from all tracked buffers
-  for bufnr in pairs(keymapped_buffers) do
-    clear_buffer_keymaps(bufnr)
-  end
-  keymapped_buffers = {}
+  M.clear_keymaps()
+
+  vim.api.nvim_create_autocmd("BufUnload", {
+    group = augroup,
+    callback = function(ev)
+      clear_buffer_keymaps(ev.buf)
+      keymapped_buffers[ev.buf] = nil
+    end,
+  })
 
   -- Set keymaps on both diff buffers. The current buffer may be the explorer
   -- (session setup runs before focus lands on the diff), so don't use that.
   local orig_buf, mod_buf = lifecycle.get_buffers(tabpage)
   for _, bufnr in ipairs({ orig_buf, mod_buf }) do
     if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
-      set_buffer_keymaps(bufnr)
+      vim.api.nvim_buf_call(bufnr, function() set_buffer_keymaps(bufnr) end)
     end
   end
 

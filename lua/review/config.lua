@@ -8,6 +8,7 @@ local M = {}
 ---@field codediff ReviewCodediffConfig
 
 ---@class ReviewExportConfig
+---@field sort "file"|"created"|fun(a: Comment, b: Comment): boolean
 ---@field header string header block prepended to exported markdown
 ---@field clipboard boolean copy the markdown to the + and * registers
 ---@field on_export nil|fun(markdown: string, comments: Comment[]) called on every export
@@ -53,6 +54,7 @@ local M = {}
 
 ---@class ReviewCodediffConfig
 ---@field readonly boolean
+---@field focus_on_open boolean
 
 ---@type ReviewConfig
 M.defaults = {
@@ -104,6 +106,7 @@ M.defaults = {
     pick_base = false, -- open a second branch picker for the base
   },
   export = {
+    sort = "file",
     header = table.concat({
       "I reviewed your code and have the following comments. Please address them.",
       "",
@@ -116,6 +119,7 @@ M.defaults = {
   },
   codediff = {
     readonly = true,
+    focus_on_open = true,
   },
 }
 

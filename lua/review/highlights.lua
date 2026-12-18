@@ -10,7 +10,6 @@ function M.setup()
     ReviewVirtText = "Comment",
     ReviewPickerHash = "Identifier",
     ReviewPickerMeta = "Comment",
-    ReviewPickerSelected = "String",
     ReviewReviewed = "DiagnosticOk",
   }
 
