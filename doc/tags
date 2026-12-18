@@ -19,6 +19,7 @@ review-config-export	review.txt	/*review-config-export*
 review-contents	review.txt	/*review-contents*
 review-export	review.txt	/*review-export*
 review-highlights	review.txt	/*review-highlights*
+review-history	review.txt	/*review-history*
 review-keymaps	review.txt	/*review-keymaps*
 review-keymaps-actions	review.txt	/*review-keymaps-actions*
 review-keymaps-edit	review.txt	/*review-keymaps-edit*

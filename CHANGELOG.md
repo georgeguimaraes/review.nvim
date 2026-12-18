@@ -1,5 +1,11 @@
 # Changelog
 
+**Upgrading to 1.14.0**
+
+* `:Review commits` now opens the history sidebar in place of the commit picker. Use `:Review commits main..HEAD` for individual commits or `:Review commits main HEAD` for one combined diff. [Review one commit at a time](README.md#review-one-commit-at-a-time)
+* In history, `r` marks a whole commit. Notes and marks follow the commit hash. The comment list and exports show the first eight characters of the hash. [#64](https://github.com/georgeguimaraes/review.nvim/issues/64)
+* Set `export.sort = "created"` to keep comments in the order you wrote them. The default remains file path and line number. You can also supply a comparison function. [#70](https://github.com/georgeguimaraes/review.nvim/issues/70)
+
 ## [1.13.1](https://github.com/georgeguimaraes/review.nvim/compare/v1.13.0...v1.13.1) (2026-12-18)
 
 
