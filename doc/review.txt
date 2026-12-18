@@ -169,6 +169,7 @@ are optional. The example shows the default values.
       },
 
       export = {
+        sort = "file",
         -- header: four lines, see |review-config-export|
         clipboard = true,
         on_export = nil,
@@ -202,6 +203,14 @@ branch.pick_base ~
     opens.
 
                                                         *review-config-export*
+export.sort ~
+    The export, preview, on_export callback, and |:Review-list| use this order.
+    "file" (default) sorts comments by file path and then by line number.
+    "created" keeps comments in the order you wrote them across files.
+    Editing a comment does not change its creation time.
+    For a custom order, use a function that takes two comments.
+    Return true if the first comment should come before the second.
+
 export.header ~
     The text at the top of every export. The default has four lines: an
     instruction, the comment types and the `~` legend. A custom header

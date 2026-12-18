@@ -117,6 +117,39 @@ T["deliver"]["copies to the clipboard and calls on_export with markdown and comm
   eq(got.comments[1].line, 10)
 end
 
+T["deliver"]["keeps creation order across files, edits and reloads"] = function()
+  local texts
+  config.setup({ export = {
+    sort = "created",
+    on_export = function(_, comments)
+      texts = vim.tbl_map(function(c) return c.text end, comments)
+    end,
+  } })
+  local first = store.add("z.lua", 8, "note", "draft")
+  local second = store.add("a.lua", 1, "note", "use it")
+  local third = store.add("z.lua", 2, "note", "test it")
+  first.created_at, second.created_at, third.created_at = 100, 100, 101
+  first.id, second.id = "comment_100_9", "comment_100_10"
+  store.update(first.id, "define it")
+  store.reset()
+  store.load()
+
+  local markdown = export.deliver()
+  eq(texts, { "define it", "use it", "test it" })
+  expect_match(markdown, "1. **[NOTE]** `z.lua:8` - define it", true)
+  expect_match(markdown, "2. **[NOTE]** `a.lua:1` - use it", true)
+  expect_match(markdown, "3. **[NOTE]** `z.lua:2` - test it", true)
+end
+
+T["deliver"]["accepts a custom comparison function"] = function()
+  config.setup({ export = { sort = function(a, b) return a.line > b.line end } })
+  store.add("a.lua", 2, "note", "middle")
+  store.add("b.lua", 1, "note", "last")
+  store.add("c.lua", 3, "note", "first")
+  local markdown = export.deliver()
+  expect_match(markdown, "1%. .-first\n2%. .-middle\n3%. .-last")
+end
+
 T["deliver"]["leaves the clipboard alone when export.clipboard is off"] = function()
   local called = false
   config.get().export.clipboard = false

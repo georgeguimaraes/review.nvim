@@ -231,6 +231,7 @@ To disable a keymap, set it to `false`.
 | `codediff.readonly` | `true` | Make the diff panes read-only and use the single-key mappings above |
 | `branch.base` | `nil` | The base for `:Review branch`. With `nil`, use `origin/HEAD`, then `main` or `master` |
 | `branch.pick_base` | `false` | After you pick a target, open a second picker for its base |
+| `export.sort` | `"file"` | Sort exports and the comment list by file and line, by creation time (`"created"`), or with a comparison function. |
 | `export.header` | The four-line header in [Export format](#export-format) | The text at the top of every export |
 | `export.clipboard` | `true` | Copy the export to the `+` and `*` registers |
 | `export.on_export` | `nil` | `function(markdown, comments)` that runs on every export |
@@ -266,6 +267,7 @@ require("review").setup({
     pick_base = false,
   },
   export = {
+    sort = "file",
     header = "Review feedback:\nPlease address every comment.",
     clipboard = true,
     on_export = nil,
@@ -292,6 +294,20 @@ Lines prefixed with ~ refer to the old (left) side of the diff.
 A `~` before a line number (for example, `:~45`) refers to the old (left) side of the diff. Range comments use `start-end`.
 
 `export.header` replaces the first four lines. A custom header also replaces the comment types and the `~` legend. If the reader needs them, explain them in your header.
+
+### Comment order
+
+By default, review.nvim sorts comments by file path and then by line number. To keep instructions in the order you wrote them across files, use this setting.
+
+```lua
+require("review").setup({
+  export = { sort = "created" },
+})
+```
+
+Editing a comment does not change its creation time. The export, preview, `on_export` callback, and comment list (`c` or `:Review list`) use the same order.
+
+For a custom order, set `export.sort` to a function that takes two comments. Return `true` when the first comment should come before the second.
 
 ## Export targets
 

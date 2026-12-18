@@ -1,6 +1,7 @@
 local M = {}
 
 local storage = require("review.storage")
+local config = require("review.config")
 
 ---@class Comment
 ---@field id string
@@ -25,6 +26,10 @@ local function generate_id()
   return string.format("comment_%d_%d", os.time(), id_counter)
 end
 
+local function sequence(comment)
+  return tonumber(comment.id:match("^comment_%d+_(%d+)$")) or 0
+end
+
 local function persist()
   storage.save(M.comments)
 end
@@ -44,10 +49,7 @@ function M.load()
   -- Update id_counter to avoid collisions
   for _, comments in pairs(M.comments) do
     for _, comment in ipairs(comments) do
-      local num = tonumber(comment.id:match("comment_%d+_(%d+)"))
-      if num and num > id_counter then
-        id_counter = num
-      end
+      id_counter = math.max(id_counter, sequence(comment))
     end
   end
   loaded_root = root
@@ -214,6 +216,20 @@ function M.delete(id)
   return false
 end
 
+local function by_file(a, b)
+  if a.file ~= b.file then
+    return a.file < b.file
+  end
+  return a.line < b.line
+end
+
+local function by_created(a, b)
+  if a.created_at ~= b.created_at then
+    return a.created_at < b.created_at
+  end
+  return sequence(a) < sequence(b)
+end
+
 ---@return Comment[]
 function M.get_all()
   local all = {}
@@ -222,12 +238,14 @@ function M.get_all()
       table.insert(all, comment)
     end
   end
-  table.sort(all, function(a, b)
-    if a.file ~= b.file then
-      return a.file < b.file
-    end
-    return a.line < b.line
-  end)
+  local sort = config.get().export.sort
+  if sort == "created" then
+    table.sort(all, by_created)
+  elseif type(sort) == "function" then
+    table.sort(all, sort)
+  else
+    table.sort(all, by_file)
+  end
   return all
 end
 

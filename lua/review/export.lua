@@ -7,9 +7,10 @@ local function notify(msg, level)
   vim.notify(msg, level, { title = "review.nvim" })
 end
 
+---@param all_comments? Comment[]
 ---@return string
-function M.generate_markdown()
-  local all_comments = store.get_all()
+function M.generate_markdown(all_comments)
+  all_comments = all_comments or store.get_all()
 
   if #all_comments == 0 then
     return "No comments yet."
@@ -50,12 +51,13 @@ end
 ---@return string|nil markdown nil when there is nothing to export
 ---@return number count
 function M.deliver()
-  local count = store.count()
+  local comments = store.get_all()
+  local count = #comments
   if count == 0 then
     return nil, 0
   end
 
-  local markdown = M.generate_markdown()
+  local markdown = M.generate_markdown(comments)
   local cfg = config.get().export or {}
 
   if cfg.clipboard ~= false then
@@ -64,7 +66,7 @@ function M.deliver()
   end
 
   if type(cfg.on_export) == "function" then
-    local ok, err = pcall(cfg.on_export, markdown, store.get_all())
+    local ok, err = pcall(cfg.on_export, markdown, comments)
     if not ok then
       notify("export.on_export failed: " .. tostring(err), vim.log.levels.ERROR)
     end

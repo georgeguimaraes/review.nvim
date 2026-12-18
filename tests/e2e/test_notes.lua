@@ -194,6 +194,18 @@ T["switching between Git and a plain directory keeps identical filenames separat
   eq(child.lua_get([[require("review.store").get_all()[1].text]]), "standalone")
 end
 
+T[":Review list follows the creation order set for exports"] = function()
+  child.lua([[
+    require("review.config").setup({ export = { sort = "created" } })
+    local store = require("review.store")
+    store.add("utils.lua", 2, "note", "define it")
+    store.add("api.lua", 1, "note", "use it")
+  ]])
+  child.cmd("edit api.lua")
+  pick_first_from_list()
+  E.wait_for([[vim.fn.expand("%:t") == "utils.lua" and vim.fn.line(".") == 2]], "first note in utils.lua")
+end
+
 T[":Review list opens a note's file when no review is open"] = function()
   child.cmd("edit utils.lua")
   child.type_keys("3G")
