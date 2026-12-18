@@ -30,7 +30,7 @@ Features:
 - Notes that persist across restarts, with or without Git
 - Notes on any file with `:Review note`, with no diff open
 - A markdown export for AI chats
-- A commit picker to review a revision range
+- A history sidebar to review individual commits
 - A branch picker, with an optional picker for the base
 - A readonly mode and an edit mode, each with its own keymaps
 - Files marked as reviewed, which `<Tab>` skips (|review-reviewed|)
@@ -56,18 +56,25 @@ When you return, review.nvim applies the review settings again.
 :Review open                Same as `:Review`.
 
                                                              *:Review-commits*
-:Review commits             Open the commit picker with the last 50 commits.
-                            Use `<Space>` to select a range. Use `<CR>` to
-                            confirm.
+:Review commits             Review the latest 100 non-merge commits in CodeDiff’s history sidebar.
 
-:Review commits {sha}       Review a single commit (diffs {sha}^ against
-                            {sha}).
+:Review commits {rev1}..{rev2}
+                            Review individual commits in a range, newest first.
+
+:Review commits {sha}       Compare a single commit with its parent.
 
 :Review commits {rev1} {rev2}
-                            Review a revision range. This command does not
-                            open the picker.
+                            Review the combined diff between two revisions.
 
-                                                              *:Review-branch*
+Press `<CR>` on a commit to expand its files. Press `<CR>` on a file to see its diff.
+In the sidebar or diff, press `r` to mark a commit and go to the next unreviewed commit.
+Press `r` on a marked commit to remove the mark. Use `<Tab>` and `<S-Tab>` to skip reviewed commits.
+Marks use the full commit hash. An amended commit starts unmarked. See |review-storage|.
+
+History notes belong to the selected commit. The comment list and export include the short hash, for example `a1b2c3d4:src/api.lua:12`.
+Use `:Review list` in the history tab to return to a note in the current range.
+
+                                                             *:Review-branch*
 :Review branch              Pick a branch to review. review.nvim finds the
                             base. When `branch.pick_base` is true, a second
                             picker opens for the base.
@@ -310,9 +317,8 @@ them, set them after you call setup() or in a |ColorScheme| autocommand.
   `ReviewPraise`            DiagnosticOk      Praise virtual text and sign
   `ReviewSign`              Comment           Sign column marker (●)
   `ReviewVirtText`          Comment           General virtual text
-  `ReviewPickerHash`        Identifier        Commit hash in the picker
-  `ReviewPickerMeta`        Comment           Author and date in the picker
-  `ReviewPickerSelected`    String            Selected commit marker
+  `ReviewPickerHash`        Identifier        Branch name in the picker
+  `ReviewPickerMeta`        Comment           Date in the branch picker
   `ReviewReviewed`          DiagnosticOk      Check mark of a reviewed file
 
   Group                   Default bg        Usage ~

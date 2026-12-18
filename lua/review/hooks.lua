@@ -138,6 +138,19 @@ function M.get_explorer(tabpage)
   return nil
 end
 
+function M.get_history(tabpage)
+  local lifecycle = get_lifecycle()
+  local panel = lifecycle and lifecycle.get_panel and lifecycle.get_panel(tabpage)
+  if panel and panel.name == "history" then
+    return panel.view
+  end
+end
+
+function M.get_commit()
+  local history = current_tabpage and M.get_history(current_tabpage)
+  return history and history.data.current_commit
+end
+
 ---Relativize a path against the git root for consistent storage/lookup
 ---@param path string|nil
 ---@param lifecycle table
@@ -156,9 +169,6 @@ local function relativize_path(path, lifecycle, tabpage)
   return normalize_path(vim.fn.fnamemodify(path, ":."))
 end
 
----@return string|nil file path
----@return number|nil line number
----@return "old"|"new"|nil side
 ---A comment target in an ordinary file buffer (no codediff involved):
 ---the file relative to the git root, side "new".
 ---@param bufnr? number
@@ -175,6 +185,10 @@ function M.plain_buffer_file(bufnr)
   return require("review.utils").relative_to_root(name)
 end
 
+---@return string|nil file path
+---@return number|nil line number
+---@return "old"|"new"|nil side
+---@return string|nil commit
 function M.get_cursor_position()
   local lifecycle = get_lifecycle()
   local sess = lifecycle and current_tabpage and lifecycle.get_session(current_tabpage)
@@ -223,13 +237,14 @@ function M.get_cursor_position()
     return nil, nil, nil
   end
 
-  return relativize_path(file_path, lifecycle, current_tabpage), cursor[1], side
+  return relativize_path(file_path, lifecycle, current_tabpage), cursor[1], side, M.get_commit()
 end
 
 ---@return string|nil file path
 ---@return number|nil start line
 ---@return number|nil end line
 ---@return "old"|"new"|nil side
+---@return string|nil commit
 function M.get_visual_range()
   local start_line = vim.fn.line("'<")
   local end_line = vim.fn.line("'>")
@@ -237,12 +252,12 @@ function M.get_visual_range()
     start_line, end_line = end_line, start_line
   end
 
-  local file, _, side = M.get_cursor_position()
+  local file, _, side, commit = M.get_cursor_position()
   if not file then
     return nil, nil, nil, nil
   end
 
-  return file, start_line, end_line, side
+  return file, start_line, end_line, side, commit
 end
 
 ---@return number|nil original buffer
@@ -316,8 +331,9 @@ function M._focus_modified_pane(lifecycle, tabpage)
     return
   end
   local sess = lifecycle.get_session(tabpage)
-  if sess and sess.modified_win and vim.api.nvim_win_is_valid(sess.modified_win) then
-    vim.api.nvim_set_current_win(sess.modified_win)
+  local win = sess and (sess.modified_win or sess.original_win)
+  if win and vim.api.nvim_win_is_valid(win) then
+    vim.api.nvim_set_current_win(win)
   end
 end
 

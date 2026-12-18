@@ -7,6 +7,21 @@ local function notify(msg, level)
   vim.notify(msg, level, { title = "review.nvim" })
 end
 
+---@param comment Comment
+---@return string
+function M.location(comment)
+  local location = comment.commit and (comment.commit:sub(1, 8) .. ":" .. comment.file) or comment.file
+  if comment.line == 0 then
+    return location
+  end
+  local prefix = comment.side == "old" and "~" or ""
+  location = location .. ":" .. prefix .. comment.line
+  if comment.line_end and comment.line_end ~= comment.line then
+    location = location .. "-" .. prefix .. comment.line_end
+  end
+  return location
+end
+
 ---@param all_comments? Comment[]
 ---@return string
 function M.generate_markdown(all_comments)
@@ -25,21 +40,7 @@ function M.generate_markdown(all_comments)
   -- Numbered list of comments
   for i, comment in ipairs(all_comments) do
     local type_name = string.upper(comment.type)
-    local location
-    local is_old = (comment.side or "new") == "old"
-    if comment.line == 0 then
-      location = comment.file
-    elseif is_old then
-      if comment.line_end and comment.line_end ~= comment.line then
-        location = string.format("%s:~%d-~%d", comment.file, comment.line, comment.line_end)
-      else
-        location = string.format("%s:~%d", comment.file, comment.line)
-      end
-    elseif comment.line_end and comment.line_end ~= comment.line then
-      location = string.format("%s:%d-%d", comment.file, comment.line, comment.line_end)
-    else
-      location = string.format("%s:%d", comment.file, comment.line)
-    end
+    local location = M.location(comment)
     table.insert(lines, string.format("%d. **[%s]** `%s` - %s", i, type_name, location, comment.text))
   end
 

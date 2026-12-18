@@ -111,9 +111,10 @@ local function show_help()
 
   entry("next_comment", "Next comment", nav_entries)
   entry("prev_comment", "Previous comment", nav_entries)
-  entry(readonly and "readonly_toggle_reviewed" or "toggle_reviewed", "Mark file reviewed, go to next", nav_entries)
-  entry("next_file", "Next unreviewed file", nav_entries)
-  entry("prev_file", "Previous unreviewed file", nav_entries)
+  local item = hooks.get_history(vim.api.nvim_get_current_tabpage()) and "commit" or "file"
+  entry(readonly and "readonly_toggle_reviewed" or "toggle_reviewed", "Mark " .. item .. " reviewed, go to next", nav_entries)
+  entry("next_file", "Next unreviewed " .. item, nav_entries)
+  entry("prev_file", "Previous unreviewed " .. item, nav_entries)
   local ok_cd, cd_config = pcall(require, "codediff.config")
   local view_keys = ok_cd and cd_config.options.keymaps and cd_config.options.keymaps.view or {}
   if is_enabled(view_keys.next_file) and is_enabled(view_keys.prev_file) then
@@ -232,11 +233,16 @@ local function set_buffer_keymaps(bufnr)
     map("x", lhs, rhs, desc)
   end
 
-  -- File navigation: skip files marked as reviewed. With no marks, use
-  -- codediff's own navigation (it honours cycle_next_file).
+  local tabpage = vim.api.nvim_get_current_tabpage()
+  local history = hooks.get_history(tabpage)
+  local item = history and "commit" or "file"
   local function navigate(direction)
     return function()
-      local explorer_obj = hooks.get_explorer(vim.api.nvim_get_current_tabpage())
+      if history then
+        require("review.history").navigate(history, direction)
+        return
+      end
+      local explorer_obj = hooks.get_explorer(tabpage)
       if not explorer_obj then return end
       local handled, moved = reviewed.skip_to_unreviewed(explorer_obj, direction)
       if not handled then
@@ -250,7 +256,11 @@ local function set_buffer_keymaps(bufnr)
   end
 
   local function toggle_reviewed()
-    local explorer_obj = hooks.get_explorer(vim.api.nvim_get_current_tabpage())
+    if history then
+      require("review.history").toggle_current(history)
+      return
+    end
+    local explorer_obj = hooks.get_explorer(tabpage)
     if explorer_obj and reviewed.toggle_current(explorer_obj) then
       vim.defer_fn(jump_to_first_hunk, 100)
     end
@@ -263,7 +273,7 @@ local function set_buffer_keymaps(bufnr)
     set(km.readonly_add_file, function() comments.file_comment() end, "File comment")
     set(km.readonly_delete, function() comments.delete_at_cursor() end, "Delete comment")
     set(km.readonly_edit, function() comments.edit_at_cursor() end, "Edit comment")
-    set(km.readonly_toggle_reviewed, toggle_reviewed, "Toggle file reviewed")
+    set(km.readonly_toggle_reviewed, toggle_reviewed, "Toggle " .. item .. " reviewed")
     set(km.list_comments, function() comments.list() end, "List all comments")
     set(km.export_clipboard, function() export.to_clipboard() end, "Export to clipboard")
     set(km.send_sidekick, function() export.to_sidekick() end, "Send to sidekick")
@@ -285,14 +295,17 @@ local function set_buffer_keymaps(bufnr)
     set(km.add_file_comment, function() comments.file_comment() end, "File comment")
     set(km.delete_comment, function() comments.delete_at_cursor() end, "Delete comment")
     set(km.edit_comment, function() comments.edit_at_cursor() end, "Edit comment")
-    set(km.toggle_reviewed, toggle_reviewed, "Toggle file reviewed")
+    set(km.toggle_reviewed, toggle_reviewed, "Toggle " .. item .. " reviewed")
   end
 
   -- Navigation and close - available in both modes (or edit mode only for nav)
-  set(km.next_file, navigate("next"), "Next file")
-  set(km.prev_file, navigate("prev"), "Previous file")
+  set(km.next_file, navigate("next"), "Next " .. item)
+  set(km.prev_file, navigate("prev"), "Previous " .. item)
   set(km.toggle_file_panel, function()
-    local tabpage = vim.api.nvim_get_current_tabpage()
+    if history then
+      require("codediff.ui.history").toggle_visibility(history)
+      return
+    end
     local explorer_obj = hooks.get_explorer(tabpage)
     if explorer_obj then
       require("codediff.ui.explorer").toggle_visibility(explorer_obj)

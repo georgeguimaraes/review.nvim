@@ -17,7 +17,7 @@ Inspired by [tuicr](https://github.com/agavra/tuicr).
 - An export to the clipboard when you close a review, then an archive of the comments
 - Markdown export for AI agents, with a callback for tmux, agents or files
 - A command to send the comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim)
-- A commit picker to review specific commits
+- A history sidebar to review commits individually and mark them as reviewed
 - A branch picker to review a branch against its base. The base is automatic, or you pick it. review.nvim uses the merge base and does not check out the branch.
 - Notes on any file, exported with the review comments
 - Files marked as reviewed: `r` marks a file and goes to the next one, and `<Tab>` skips reviewed files
@@ -69,9 +69,10 @@ Some notes on this snippet:
 ```vim
 :Review              " Open codediff with comment keymaps (default)
 :Review open         " Same as :Review
-:Review commits      " Pick commits to review
+:Review commits      " Review recent commits individually
+:Review commits main..HEAD  " Review each commit on HEAD that main does not contain
 :Review commits SHA  " Review a single commit (diffs SHA^ against SHA)
-:Review commits REV1 REV2  " Review a revision range (no picker)
+:Review commits REV1 REV2  " Review the combined diff between two revisions
 :Review branch       " Pick a branch to review (and its base, with branch.pick_base)
 :Review branch TARGET [BASE]  " Review TARGET, such as origin/feature, against BASE (no picker)
 :Review note         " Add a note on the current line of any file (:'<,'>Review note for a range)
@@ -88,7 +89,7 @@ Some notes on this snippet:
 
 ## Workflow
 
-`:Review` opens your staged and unstaged changes in a side-by-side diff. The diff opens in a new tab, with a file panel on the left. `:Review commits` lets you pick commits instead. `:Review branch` shows a list of branches, with your current branch first.
+`:Review` opens your staged and unstaged changes in a side-by-side diff. The diff opens in a new tab, with a file panel on the left. `:Review branch` shows a list of branches, with your current branch first.
 
 Run `:CodeDiff` directly to use CodeDiff with its own focus, keymaps, and editing settings. Review keymaps and read-only mode apply only while you are in a review tab. Press `gf` to edit the file in the previous tab. Return to the review tab to resume the review.
 
@@ -114,6 +115,16 @@ When you finish a file, press `r`. The file gets a ✓ in the file panel, and th
 ```
 
 A `~` before the line number means the old (left) side of the diff.
+
+## Review one commit at a time
+
+Run `:Review commits` to open CodeDiff’s history sidebar. It lists the latest 100 non-merge commits, newest first. Use `:Review commits main..HEAD` to limit the list to a range. Use `:Review commits main HEAD` for one combined diff.
+
+Press `<CR>` on a commit to expand its file list. Press `<CR>` on a file to compare it with the parent commit. In the diff, use the usual review keys to add notes. The same line can have different notes in different commits. The comment list and export show the short commit hash, for example `a1b2c3d4:src/api.lua:12`.
+
+Press `r` in the diff or on a commit in the sidebar to mark the whole commit as reviewed. A check mark appears beside the commit. The review moves to the next unreviewed commit. Press `r` on a marked commit to remove the mark. Use `<Tab>` and `<S-Tab>` to move between unreviewed commits.
+
+Each mark belongs to the full commit hash. If you amend a commit, the new commit starts unmarked. Marks survive a restart. The same [storage rules](#how-comments-are-stored) apply to file and commit marks.
 
 ## Notes on any file
 
@@ -325,7 +336,7 @@ require("review").setup({
 })
 ```
 
-`comments` is the list of comment tables (`file`, `line`, `line_end`, `side`, `type`, `text`). Use it to make your own format.
+`comments` is the list of comment tables (`file`, `line`, `line_end`, `side`, `type`, `text`). For history notes, `commit` contains the full commit hash. Use these fields to make your own format.
 
 ## Health check
 

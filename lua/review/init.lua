@@ -17,12 +17,23 @@ local function refresh_session(ev)
   if not vim.t[tab].review_active then
     return
   end
+  -- History selections do not emit CodeDiffFileSelect.
+  local history_file = ev.event == "BufWinEnter" or ev.match == "CodeDiffVirtualFileLoaded"
+  if history_file then
+    if not hooks.get_history(tab) or vim.t[tab].review_refresh_pending then
+      return
+    end
+    vim.t[tab].review_refresh_pending = true
+  end
   -- CodeDiff announces the session before it replaces the placeholder buffers.
   vim.defer_fn(function()
+    if history_file and vim.api.nvim_tabpage_is_valid(tab) then
+      vim.t[tab].review_refresh_pending = nil
+    end
     if vim.api.nvim_get_current_tabpage() ~= tab or not require("codediff.ui.lifecycle").get_session(tab) then
       return
     end
-    if ev.match == "CodeDiffFileSelect" then
+    if history_file or ev.match == "CodeDiffFileSelect" then
       hooks.on_file_changed(tab)
     else
       hooks.on_session_created(tab)
@@ -55,7 +66,13 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd("TabEnter", { group = augroup, callback = refresh_session })
   vim.api.nvim_create_autocmd("User", {
     group = augroup,
-    pattern = { "CodeDiffOpen", "CodeDiffFileSelect" },
+    pattern = { "CodeDiffOpen", "CodeDiffFileSelect", "CodeDiffVirtualFileLoaded" },
+    callback = refresh_session,
+  })
+
+  vim.api.nvim_create_autocmd("BufWinEnter", {
+    group = augroup,
+    pattern = "codediff://*",
     callback = refresh_session,
   })
 
@@ -159,14 +176,6 @@ local function open_codediff(opts)
   end
 end
 
-local function open_codediff_with_revisions(rev1, rev2)
-  if rev1 and rev2 then
-    open_codediff({ args = { rev1, rev2 } })
-  else
-    open_codediff({ args = {} })
-  end
-end
-
 ---@return string|nil branch name, nil when not on a branch
 local function current_branch()
   local result = vim.fn.systemlist({ "git", "rev-parse", "--abbrev-ref", "HEAD" })
@@ -264,18 +273,17 @@ function M.open_branch(target, base)
 end
 
 function M.open()
-  open_codediff_with_revisions(nil, nil)
+  open_codediff({ args = {} })
 end
 
 function M.open_commits(rev1, rev2)
-  if rev1 then
-    open_codediff_with_revisions(rev2 and rev1 or (rev1 .. "^"), rev2 or rev1)
-    return
+  if rev2 then
+    open_codediff({ args = { rev1, rev2 } })
+  elseif rev1 and not rev1:find("..", 1, true) then
+    open_codediff({ args = { rev1 .. "^", rev1 } })
+  else
+    open_codediff({ args = { "history", rev1 } })
   end
-  local picker = require("review.picker")
-  picker.open(function(r1, r2)
-    open_codediff_with_revisions(r1, r2)
-  end)
 end
 
 ---Close the review: export, then (by default) archive and clear the comments
