@@ -199,7 +199,7 @@ T["branches"]["counts comments made on other branches"] = function()
   local mine = store.add("file.lua", 3, "note", "here")
   local other = store.add("file.lua", 5, "issue", "elsewhere")
   local third = store.add("other.lua", 1, "praise", "elsewhere too")
-  other.branch = "feature/x"
+  store.get(other.id).branch = "feature/x"
   third.branch = "feature/x"
   eq(store.count_from_other_branches(mine.branch), { ["feature/x"] = 2 })
   eq(store.count_from_other_branches(nil), {})
@@ -268,15 +268,17 @@ T["ids"]["carry the process id, so two sessions never mint the same one"] = func
 end
 
 T["ids"]["the counter resumes after ids that carry a process id"] = function()
+  local seed = store.add("a.lua", 1, "note", "seed")
+  local last = tonumber(seed.id:match("^comment_%d+_(%d+)")) + 7
   require("review.storage").save({
-    ["a.lua"] = { { id = "comment_100_7_4242", file = "a.lua", line = 1, side = "new", type = "note", text = "old" } },
+    ["a.lua"] = { { id = "comment_100_" .. last .. "_4242", file = "a.lua", line = 1, side = "new", type = "note", text = "old" } },
   })
   store.reset()
   store.load()
 
   local comment = store.add("a.lua", 2, "note", "new")
 
-  neq(comment.id:match("^comment_%d+_8_%d+$"), nil)
+  eq(tonumber(comment.id:match("^comment_%d+_(%d+)")), last + 1)
 end
 
 return T

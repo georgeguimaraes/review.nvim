@@ -4,7 +4,7 @@ local config = require("review.config")
 
 ---@param initial_type? "note"|"suggestion"|"issue"|"praise"
 ---@param initial_text? string
----@param callback fun(comment_type: string|nil, text: string|nil)
+---@param callback fun(comment_type: string|nil, text: string|nil): boolean|nil Return false to keep the draft.
 function M.open(initial_type, initial_text, callback)
   local ok_popup, Popup = pcall(require, "nui.popup")
   local ok_layout, Layout = pcall(require, "nui.layout")
@@ -123,12 +123,12 @@ function M.open(initial_type, initial_text, callback)
 
   local function submit()
     local text = get_text()
-    layout:unmount()
-    if text and text ~= "" then
-      callback(type_keys[current_type_idx], text)
-    else
+    if text == "" then
       callback(nil, nil)
+    elseif callback(type_keys[current_type_idx], text) == false then
+      return
     end
+    layout:unmount()
     restore_focus()
   end
 

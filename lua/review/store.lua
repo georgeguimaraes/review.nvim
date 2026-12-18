@@ -20,70 +20,46 @@ M.comments = {}
 
 local id_counter = 0
 local loaded_root
-local deleted = {}
-
----Unique across Neovims sharing the file: two that loaded the same comments
----resume from the same counter, so the process id tells their ids apart. The
----counter stays second, where load() reads it back.
----@return string
-local function generate_id()
-  id_counter = id_counter + 1
-  return string.format("comment_%d_%d_%d", os.time(), id_counter, vim.uv.os_getpid())
-end
-
--- Another writer (a second Neovim, or a tool sharing the file) may have saved
--- since load. Keep what it added: comments on disk that are neither in memory
--- nor deleted here join the in-memory store before it is written back.
-local function merge_from_disk()
-  local known = {}
-  for _, comments in pairs(M.comments) do
-    for _, comment in ipairs(comments) do
-      known[comment.id] = true
-    end
-  end
-  for file, comments in pairs(storage.load()) do
-    if type(comments) == "table" then
-      for _, comment in ipairs(comments) do
-        if type(comment) == "table" and comment.id and not known[comment.id] and not deleted[comment.id] then
-          M.comments[file] = M.comments[file] or {}
-          table.insert(M.comments[file], comment)
-          known[comment.id] = true
-        end
-      end
-    end
-  end
-end
 
 local function sequence(comment)
   return tonumber(comment.id:match("^comment_%d+_(%d+)")) or 0
 end
 
-local function persist()
-  merge_from_disk()
-  storage.save(M.comments)
-end
-
 function M.reset()
   M.comments = {}
-  id_counter = 0
   loaded_root = nil
-  deleted = {}
 end
 
-function M.load()
+function M.load(force)
   local root = require("review.utils").project_root()
-  if loaded_root == root then
-    return false
-  end
+  if not force and loaded_root == root then return false end
   M.comments = storage.load()
-  -- Update id_counter to avoid collisions
-  for _, comments in pairs(M.comments) do
-    for _, comment in ipairs(comments) do
-      id_counter = math.max(id_counter, sequence(comment))
-    end
-  end
   loaded_root = root
   return true
+end
+
+-- Publish the new snapshot only after the write succeeds.
+local function change(apply)
+  local result = storage.with_lock(function()
+    local latest = storage.load(true)
+    local changed = apply(latest)
+    if changed then storage.save(latest) end
+    M.comments = latest
+    loaded_root = require("review.utils").project_root()
+    return changed
+  end)
+  if not result then
+    vim.notify("This comment changed in another session. Check the latest notes and try again.", vim.log.levels.WARN, { title = "review.nvim" })
+  end
+  return result
+end
+
+local function find(data, id)
+  for _, comments in pairs(data) do
+    for i, comment in ipairs(comments) do
+      if comment.id == id then return comment, i end
+    end
+  end
 end
 
 ---@param file string
@@ -93,41 +69,46 @@ end
 ---@param line_end? number
 ---@param side? "old"|"new"
 ---@param commit? string
----@return Comment
+---@return Comment|false
 function M.add(file, line, type, text, line_end, side, commit)
-  if not M.comments[file] then
-    M.comments[file] = {}
-  end
-
-  local comment = {
-    id = generate_id(),
-    file = file,
-    line = line,
-    line_end = (line_end and line_end ~= line) and line_end or nil,
-    side = side or "new",
-    type = type,
-    text = text,
-    created_at = os.time(),
-    branch = storage.git_branch(),
-    commit = commit,
-  }
-
-  table.insert(M.comments[file], comment)
-  persist()
-  return comment
+  local branch = storage.git_branch()
+  return change(function(latest)
+    for _, comments in pairs(latest) do
+      for _, c in ipairs(comments) do
+        id_counter = math.max(id_counter, sequence(c))
+      end
+    end
+    local comments = latest[file] or {}
+    for _, c in ipairs(comments) do
+      if c.commit == commit and (c.side or "new") == (side or "new")
+        and c.line <= (line_end or line) and (c.line_end or c.line) >= line then
+        return false
+      end
+    end
+    id_counter = id_counter + 1
+    local now = os.time()
+    local comment = {
+      id = string.format("comment_%d_%d_%d", now, id_counter, vim.uv.os_getpid()),
+      file = file,
+      line = line,
+      line_end = (line_end and line_end ~= line) and line_end or nil,
+      side = side or "new",
+      type = type,
+      text = text,
+      created_at = now,
+      branch = branch,
+      commit = commit,
+    }
+    table.insert(comments, comment)
+    latest[file] = comments
+    return comment
+  end)
 end
 
 ---@param id string
 ---@return Comment|nil
 function M.get(id)
-  for _, comments in pairs(M.comments) do
-    for _, comment in ipairs(comments) do
-      if comment.id == id then
-        return comment
-      end
-    end
-  end
-  return nil
+  return (find(M.comments, id))
 end
 
 ---@param file string
@@ -175,59 +156,44 @@ function M.get_overlapping(file, start_line, end_line, side, commit)
   return nil
 end
 
----@param id string
----@param text string
----@param new_type? "note"|"suggestion"|"issue"|"praise"
----@return boolean
-function M.update(id, text, new_type)
-  for _, comments in pairs(M.comments) do
-    for _, comment in ipairs(comments) do
-      if comment.id == id then
-        comment.text = text
-        if new_type then
-          comment.type = new_type
-        end
-        persist()
-        return true
-      end
-    end
-  end
-  return false
+-- A popup can outlive a focus refresh. Compare against the note it opened.
+function M.update(id, text, new_type, expected)
+  expected = expected or M.get(id)
+  if not expected then return false end
+  return change(function(latest)
+    local comment = find(latest, id)
+    if not vim.deep_equal(comment, expected) then return false end
+    comment.text = text
+    comment.type = new_type or comment.type
+    return true
+  end)
 end
 
----Move a comment to new lines (used when the buffer it lives in was edited).
----@param id string
----@param line number
----@param line_end? number
----@return boolean
 function M.move(id, line, line_end)
-  local comment = M.get(id)
-  if not comment then
-    return false
-  end
-  comment.line = line
-  comment.line_end = (line_end and line_end ~= line) and line_end or nil
-  persist()
-  return true
+  local expected = M.get(id)
+  if not expected then return false end
+  return change(function(latest)
+    local comment = find(latest, id)
+    if not comment or comment.line ~= expected.line or comment.line_end ~= expected.line_end then
+      return false
+    end
+    comment.line = line
+    comment.line_end = (line_end and line_end ~= line) and line_end or nil
+    return true
+  end)
 end
 
----@param id string
----@return boolean
-function M.delete(id)
-  for file, comments in pairs(M.comments) do
-    for i, comment in ipairs(comments) do
-      if comment.id == id then
-        deleted[id] = true
-        table.remove(comments, i)
-        if #comments == 0 then
-          M.comments[file] = nil
-        end
-        persist()
-        return true
-      end
-    end
-  end
-  return false
+function M.delete(id, expected)
+  expected = expected or M.get(id)
+  if not expected then return false end
+  return change(function(latest)
+    local comment, index = find(latest, id)
+    if not vim.deep_equal(comment, expected) then return false end
+    local comments = latest[comment.file]
+    table.remove(comments, index)
+    if #comments == 0 then latest[comment.file] = nil end
+    return true
+  end)
 end
 
 local function by_file(a, b)
@@ -292,12 +258,24 @@ function M.count_from_other_branches(branch)
   return counts
 end
 
----Archive the persisted file and start over. Nothing is deleted outright.
----@return string|nil archived file path
-function M.archive_and_clear()
-  local archived = storage.archive()
+-- Never clear changes made while export callbacks were running.
+function M.archive_and_clear(expected)
+  local archived = storage.with_lock(function()
+    if expected and (storage.get_storage_path() ~= expected.path
+      or not vim.deep_equal(storage.load(true), expected.comments)
+      or not vim.deep_equal(storage.load_reviewed(), expected.marks)) then
+      return false
+    end
+    local path = storage.archive()
+    storage.clear_reviewed()
+    return path
+  end)
+  if archived == false then
+    M.load(true)
+    vim.notify("The review changed during export. Kept the live review.", vim.log.levels.WARN, { title = "review.nvim" })
+    return false
+  end
   M.reset()
-  storage.clear()
   require("review.reviewed").reset()
   return archived
 end

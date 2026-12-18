@@ -161,6 +161,10 @@ review.nvim saves comments in `~/.local/share/nvim/review/` (the Neovim data dir
 
 All branches in a Git repository share one comment store. The comment list and export include all saved comments, even when the history sidebar shows a smaller range. review.nvim warns you about comments from other branches.
 
+Neovim sessions that use the same store share one review. Comments and marks refresh when Neovim regains focus. If two sessions edit the same note, the first save wins. The other session warns you and keeps your draft open so you can copy it.
+
+By default, closing the review in one session ends it for all sessions. Set `export.clear_on_close = false` to continue in another session. If the review changes during export, review.nvim keeps the live review.
+
 A file mark applies to the exact contents of both sides of the diff. A history mark applies to the full commit hash. If you amend a commit, the new commit starts without the old notes or mark. The original notes keep their original hash.
 
 | Action | Comments and review marks |

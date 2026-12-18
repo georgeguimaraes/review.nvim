@@ -357,6 +357,22 @@ store keeps the comments across restarts. `:Review clear` moves the store to
 `:Review close` do the same when `export.clear_on_close` is true. After 30
 days, review.nvim deletes the archived files. The live store does not expire.
 
+Older versions kept a separate file for each branch. When you archive a review, review.nvim adds `.migrated` to old branch filenames.
+This change keeps the backups and prevents a later session from importing them again.
+
+Neovim sessions that use the same store share comments and review marks.
+Neovim refreshes them on |FocusGained|. Each save applies your change to the latest data.
+If another session changed or deleted your note, the popup keeps your draft.
+Copy the draft before you cancel the popup. Open the latest note to edit it again.
+
+By default, |:Review-close| ends the review for all sessions.
+Set `export.clear_on_close = false` to keep the review after closing the tab.
+If the review changes during export, review.nvim keeps the live review and warns you.
+
+Each save waits up to 500 ms for the project lock. If the store is busy, try again.
+If Neovim exits during a save, it can leave an empty `.lock` directory.
+Close all Neovim sessions that use the store before you remove the empty directory from the error message.
+
 ==============================================================================
 9. REVIEW MARKS                                              *review-reviewed*
 

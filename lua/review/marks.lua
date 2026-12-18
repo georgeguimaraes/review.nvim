@@ -105,13 +105,13 @@ local function build_comment_box(text, type_name, hl, width)
   return virt_lines
 end
 
----@type table<number, table<string, {start: number, stop: number|nil}>> extmark ids by buffer and comment id
+---@type table<number, table<string, {start: number, stop: number|nil, line: number, line_end: number|nil}>> extmark ids by buffer and comment id
 local tracked = {}
 
----The rows the buffer's marks are on now. Marks move with edits, so until
----the buffer is written these can differ from the stored lines.
----@param bufnr number
----@return table<string, {line: number, line_end: number|nil}> rows by comment id
+local function same_position(mark, comment)
+  return mark.line == comment.line and mark.line_end == comment.line_end
+end
+
 local function current_rows(bufnr)
   local rows = {}
   for comment_id, ids in pairs(tracked[bufnr] or {}) do
@@ -163,6 +163,7 @@ function M.render_for_buffer(bufnr, side, file_override, commit)
 
   local comments = store.get_for_file(file, side, commit)
 
+  local previous = tracked[bufnr]
   local rows = current_rows(bufnr)
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
   tracked[bufnr] = {}
@@ -200,7 +201,8 @@ function M.render_for_buffer(bufnr, side, file_override, commit)
       end
     else
       local line, line_end = comment.line, comment.line_end
-      if rows[comment.id] then
+      -- Keep unsaved local positions only while the saved anchor is unchanged.
+      if rows[comment.id] and same_position(previous[comment.id], comment) then
         line, line_end = rows[comment.id].line, rows[comment.id].line_end
       end
       local line_start = line - 1
@@ -240,6 +242,10 @@ function M.render_for_buffer(bufnr, side, file_override, commit)
           if type(mark_id) == "number" then
             tracked[bufnr][comment.id] = { start = mark_id }
           end
+        end
+        local mark = tracked[bufnr][comment.id]
+        if mark then
+          mark.line, mark.line_end = comment.line, comment.line_end
         end
       end
     end
@@ -374,9 +380,12 @@ function M.sync_positions(bufnr)
   local moved = 0
   for comment_id, row in pairs(current_rows(bufnr)) do
     local comment = store.get(comment_id)
-    if comment and comment.line > 0 and (row.line ~= comment.line or row.line_end ~= comment.line_end) then
-      store.move(comment_id, row.line, row.line_end)
-      moved = moved + 1
+    local mark = tracked[bufnr][comment_id]
+    if comment and same_position(mark, comment) and not same_position(row, comment) then
+      if store.move(comment_id, row.line, row.line_end) then
+        mark.line, mark.line_end = row.line, row.line_end
+        moved = moved + 1
+      end
     end
   end
   return moved

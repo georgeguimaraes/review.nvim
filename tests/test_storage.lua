@@ -9,6 +9,7 @@ local function reset_disk()
   local legacy = storage.legacy_storage_path()
   if legacy then
     vim.fn.delete(legacy)
+    vim.fn.delete(legacy .. ".migrated")
   end
 end
 
@@ -54,6 +55,16 @@ T["archive"]["moves the live file into archive/ and keeps its contents"] = funct
   expect_match(table.concat(vim.fn.readfile(archived), "\n"), "keep me", true)
 end
 
+T["archive"]["does not import an old branch copy after closing a migrated review"] = function()
+  local legacy = storage.legacy_storage_path()
+  vim.fn.writefile({ '{"a.lua":[{"text":"before migration"}]}' }, legacy)
+  storage.save({ ["a.lua"] = { { text = "latest" } } })
+  local path = storage.archive()
+  expect_match(table.concat(vim.fn.readfile(path)), "latest", true)
+  expect_match(table.concat(vim.fn.readfile(legacy .. ".migrated")), "before migration", true)
+  eq(storage.load(), {})
+end
+
 T["archive"]["returns nil when there is nothing to archive"] = function()
   eq(storage.archive(), nil)
   eq(vim.fn.isdirectory(storage.archive_dir()), 0)
@@ -66,6 +77,8 @@ T["load"]["adopts the old per-branch file on first run"] = function()
   local data = storage.load()
   eq(data["b.lua"][1].text, "from before")
   eq(vim.fn.filereadable(storage.get_storage_path()), 1)
+  storage.archive()
+  eq(storage.load(), {})
 end
 
 T["load"]["returns an empty table when nothing is stored"] = function()
@@ -87,6 +100,28 @@ T["cleanup_expired"]["drops old archives and never the live file"] = function()
   eq(vim.fn.filereadable(old), 0)
   eq(vim.fn.filereadable(fresh), 1)
   eq(vim.fn.filereadable(live), 1)
+end
+
+T["a failed save leaves the previous JSON intact and releases the lock"] = function()
+  storage.save({ saved = {} })
+  local path = storage.get_storage_path()
+  local before = vim.fn.readfile(path)
+  local ok = pcall(storage.with_lock, function()
+    storage.save({ invalid = function() end })
+  end)
+  eq(ok, false)
+  eq(vim.fn.readfile(path), before)
+  eq(vim.fn.isdirectory(path .. ".lock"), 0)
+end
+
+T["a malformed store cannot be overwritten by an unrelated addition"] = function()
+  local path = storage.get_storage_path()
+  vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p")
+  vim.fn.writefile({ "{broken" }, path)
+  local ok = pcall(require("review.store").add, "a.lua", 1, "note", "new")
+  eq(ok, false)
+  eq(vim.fn.readfile(path), { "{broken" })
+  eq(vim.fn.isdirectory(path .. ".lock"), 0)
 end
 
 return T
