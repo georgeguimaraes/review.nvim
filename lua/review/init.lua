@@ -62,6 +62,23 @@ function M.setup(opts)
     end,
   })
 
+  local function load_project()
+    if not store.load() then
+      return
+    end
+    local marks = require("review.marks")
+    marks.clear_all()
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      marks.render_plain_buffer(vim.api.nvim_win_get_buf(win))
+    end
+  end
+
+  vim.api.nvim_create_autocmd({ "DirChanged", "WinEnter" }, {
+    group = augroup,
+    callback = load_project,
+  })
+  load_project()
+
   -- Notes live on ordinary files too: draw them whenever such a buffer shows up
   vim.api.nvim_create_autocmd("BufWinEnter", {
     group = augroup,

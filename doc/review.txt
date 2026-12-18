@@ -27,7 +27,7 @@ chat.
 Features:
 - Comments on a line or on a range of lines, shown as boxes of virtual text
 - Four comment types: Note, Suggestion, Issue and Praise
-- One comment store for each repository, kept across restarts
+- Notes that persist across restarts, with or without Git
 - Notes on any file with `:Review note`, with no diff open
 - A markdown export for AI chats
 - A commit picker to review a revision range
@@ -106,8 +106,8 @@ All commands start with `:Review`.
 :Review toggle              Toggle between readonly mode and edit mode.
 
                                                                 *:Review-note*
-:Review note                Add a comment on the current line of a file in
-                            the repository. You do not need a diff.
+:Review note                Add a comment on the current line without a diff.
+                            See |review-storage| for files outside Git.
 
 :'<,'>Review note           Add a comment on the selected lines.
 
@@ -326,7 +326,12 @@ without a copy to the clipboard, use `:Review preview`.
 ==============================================================================
 8. STORAGE                                                   *review-storage*
 
-Each repository has one comment store. The store is a JSON file in: >
+Inside Git, all branches in a repository share one comment store.
+Outside Git, each Neovim working directory has its own store. You can add notes to files under that directory.
+If you open the same file from another working directory outside Git, you see a different set of notes.
+Use `:pwd` to check the working directory. Use `:cd` to return to the directory where you added the notes.
+
+review.nvim saves each store in a JSON file. >
     stdpath("data")/review/{project-hash}.json
 <
 On Linux and macOS, stdpath("data") is usually `~/.local/share/nvim`. The

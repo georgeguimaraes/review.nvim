@@ -266,12 +266,7 @@ function M.list()
       end
       explorer.on_file_select(file_data)
     else
-      local root = utils.git_root()
-      if not root then
-        notify("Not in a git repository", vim.log.levels.WARN)
-        return
-      end
-      vim.cmd.edit(vim.fn.fnameescape(root .. "/" .. comment.file))
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(utils.project_root(), comment.file)))
     end
 
     -- Jump to line after a short delay (line 1 for file-level comments). In a

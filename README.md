@@ -13,7 +13,7 @@ Inspired by [tuicr](https://github.com/agavra/tuicr).
 - Comments on lines of a diff, with four types: Note, Suggestion, Issue and Praise
 - Comments on a range of lines
 - Signs, line highlights and boxes of virtual text for each comment
-- One comment store for each repository, kept across restarts
+- Notes that persist across restarts, with or without Git
 - An export to the clipboard when you close a review, then an archive of the comments
 - Markdown export for AI agents, with a callback for tmux, agents or files
 - A command to send the comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim)
@@ -119,21 +119,23 @@ A `~` before the line number means the old (left) side of the diff.
 
 *Notes added while reading files, with no diff open. The notes show in the review and in the export like all other comments.*
 
-You do not need a diff to add a comment. Run `:Review note` on a line of a file in the repository to open the comment popup. For a visual selection, use `:'<,'>Review note`. Notes show in the buffer while you read. They also show in the diff when you open a review, and they go into the same export as the other comments.
+You do not need a diff to add a comment. Run `:Review note` to add a note to the current line. For a visual selection, use `:'<,'>Review note`. Notes show in the buffer while you read. They also show in the diff when you open a review, and they go into the same export as the other comments.
 
 `:Review edit` and `:Review delete` work at the cursor in all buffers. `:Review list` also works with no diff open: pick a note to open its file at that line. Outside the diff, there are no default keymaps. The [installation](#installation) snippet maps `<leader>rn`, `<leader>re` and `<leader>rd` for these commands.
 
 Notes follow your edits. While the buffer is open, each note is attached to an extmark. When you write the file, review.nvim updates the stored line numbers. If you add lines above a note, the note stays on the same code.
 
-review.nvim finds files in the git repository of the Neovim working directory. It refuses a note on a file from a different repository.
+Inside a Git repository, you can add notes to files under the repository root. Outside Git, you can add notes to files under Neovim’s working directory. Use `:pwd` to see that directory.
+
+**Outside Git, each working directory has its own notes.** For example, if you add a note to `src/api.lua` and run `:cd src`, the note disappears from view. Run `:cd ..` to see it again.
 
 ## How comments are stored
 
-review.nvim keeps one comment store for each repository, in `~/.local/share/nvim/review/` (the Neovim data directory). Comments stay after a restart, so you can stop a review and continue it later.
+review.nvim saves comments in `~/.local/share/nvim/review/` (the Neovim data directory). Comments stay after a restart, so you can stop a review and continue it later.
 
 `q` (or `:Review close`) ends a review round. It exports the comments, moves the store to `archive/` with a timestamp and starts an empty store. `C` and `:Review export` only export, so you can examine the output during the review. `:Review clear` also archives the store. Archived files stay for 30 days.
 
-The store is for each repository, not for each branch. Thus, comments from a different branch stay in the store when you open a review on your branch. review.nvim tells you when this occurs ("Comments made on other branches: 2 from feature-x"). `:Review clear` removes these comments.
+All branches in a Git repository share one comment store. review.nvim tells you when this occurs ("Comments made on other branches: 2 from feature-x"). `:Review clear` removes these comments.
 
 The reviewed marks are in a second file next to the store. `q` and `:Review clear` remove them with the comments. `C` keeps them. A mark is for the exact contents of both sides of the diff. If one side changes, the mark no longer applies.
 

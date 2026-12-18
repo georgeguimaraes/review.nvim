@@ -17,7 +17,7 @@ local storage = require("review.storage")
 M.comments = {}
 
 local id_counter = 0
-local loaded = false
+local loaded_root
 
 ---@return string
 local function generate_id()
@@ -32,12 +32,13 @@ end
 function M.reset()
   M.comments = {}
   id_counter = 0
-  loaded = false
+  loaded_root = nil
 end
 
 function M.load()
-  if loaded then
-    return
+  local root = require("review.utils").project_root()
+  if loaded_root == root then
+    return false
   end
   M.comments = storage.load()
   -- Update id_counter to avoid collisions
@@ -49,7 +50,8 @@ function M.load()
       end
     end
   end
-  loaded = true
+  loaded_root = root
+  return true
 end
 
 ---@param file string

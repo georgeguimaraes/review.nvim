@@ -1,32 +1,15 @@
 local M = {}
 
+local utils = require("review.utils")
 local data_dir = vim.fn.stdpath("data") .. "/review"
-
----@type {rev1: string, rev2: string}|nil
----@return string|nil
-local function get_git_root()
-  local handle = io.popen("git rev-parse --show-toplevel 2>/dev/null")
-  if handle then
-    local result = handle:read("*a")
-    handle:close()
-    if result and result ~= "" then
-      return result:gsub("%s+$", "")
-    end
-  end
-  return nil
-end
 
 ---@return string|nil
 function M.git_branch()
-  local handle = io.popen("git rev-parse --abbrev-ref HEAD 2>/dev/null")
-  if handle then
-    local result = handle:read("*a")
-    handle:close()
-    if result and result ~= "" then
-      return result:gsub("%s+$", "")
-    end
+  if not utils.git_root() then
+    return nil
   end
-  return nil
+  local result = vim.fn.systemlist({ "git", "rev-parse", "--abbrev-ref", "HEAD" })
+  return vim.v.shell_error == 0 and result[1] or nil
 end
 
 ---@param str string
@@ -39,45 +22,32 @@ local function hash(str)
   return string.format("%x", h)
 end
 
----@return string|nil project hash for the current repo, nil outside git
-local function project_hash()
-  local git_root = get_git_root()
-  if not git_root then
-    return nil
-  end
-  pcall(vim.fn.mkdir, data_dir, "p")
-  return hash(git_root)
-end
-
----One file per repository: comments and notes live together until the
----review is closed (or :Review clear), which archives and clears them.
----@return string|nil
+---@return string
 function M.get_storage_path()
-  local h = project_hash()
-  if not h then
-    return nil
+  if not utils.git_root() then
+    return string.format("%s/dir-%s.json", data_dir, vim.fn.sha256(utils.project_root()))
   end
-  return string.format("%s/%s.json", data_dir, h)
+  return string.format("%s/%s.json", data_dir, hash(utils.storage_root()))
 end
 
 ---Reviewed-file marks sit next to the comments, in their own file. Uses the
 ---cached git root: this is looked up on every explorer render.
 ---@return string|nil
 function M.reviewed_path()
-  local root = require("review.utils").git_root()
+  local root = utils.git_root()
   return root and string.format("%s/%s.reviewed.json", data_dir, hash(root))
 end
 
 ---Where releases before the per-repo store kept the current branch's comments.
 ---@return string|nil
 function M.legacy_storage_path()
-  local h = project_hash()
   local branch = M.git_branch()
-  if not h or not branch then
+  if not branch then
     return nil
   end
+  pcall(vim.fn.mkdir, data_dir, "p")
   local safe_branch = branch:gsub("[^%w%-_]", "_")
-  return string.format("%s/%s-%s.json", data_dir, h, safe_branch)
+  return string.format("%s/%s-%s.json", data_dir, hash(utils.storage_root()), safe_branch)
 end
 
 ---@return string
@@ -89,7 +59,7 @@ end
 ---@return string|nil archived file path, nil when there was nothing to archive
 function M.archive()
   local path = M.get_storage_path()
-  if not path or vim.fn.filereadable(path) == 0 then
+  if vim.fn.filereadable(path) == 0 then
     return nil
   end
   local dir = M.archive_dir()
@@ -120,10 +90,7 @@ end
 
 ---@param comments table
 function M.save(comments)
-  local path = M.get_storage_path()
-  if path then
-    write_json(path, comments)
-  end
+  write_json(M.get_storage_path(), comments)
 end
 
 -- Archived exports are kept for 30 days. The live file never expires:
@@ -171,12 +138,7 @@ end
 function M.load()
   schedule_cleanup()
 
-  local path = M.get_storage_path()
-  if not path then
-    return {}
-  end
-
-  local data = read_json(path)
+  local data = read_json(M.get_storage_path())
   if data then
     return data
   end
@@ -195,10 +157,7 @@ function M.load()
 end
 
 function M.clear()
-  local path = M.get_storage_path()
-  if path then
-    os.remove(path)
-  end
+  os.remove(M.get_storage_path())
   M.clear_reviewed()
 end
 
