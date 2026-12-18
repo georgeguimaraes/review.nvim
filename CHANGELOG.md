@@ -6,6 +6,14 @@
 * In history, `r` marks a whole commit. Notes and marks follow the commit hash. The comment list and exports show the first eight characters of the hash. [#64](https://github.com/georgeguimaraes/review.nvim/issues/64)
 * Set `export.sort = "created"` to keep comments in the order you wrote them. The default remains file path and line number. You can also supply a comparison function. [#70](https://github.com/georgeguimaraes/review.nvim/issues/70)
 
+## [1.14.1](https://github.com/georgeguimaraes/review.nvim/compare/v1.14.0...v1.14.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* Preserve review changes across Neovim sessions ([#61](https://github.com/georgeguimaraes/review.nvim/issues/61)) ([e8c4dd3](https://github.com/georgeguimaraes/review.nvim/commit/e8c4dd318e4c3e64e33bb38b79377f4cbc302b3b))
+* Wrap long comments to the window width ([#68](https://github.com/georgeguimaraes/review.nvim/issues/68)) ([e5d9d2f](https://github.com/georgeguimaraes/review.nvim/commit/e5d9d2feb8c6a9254333eabbbd2a878641d8c6ad))
+
 ## [1.14.0](https://github.com/georgeguimaraes/review.nvim/compare/v1.13.1...v1.14.0) (2026-12-18)
 
 
