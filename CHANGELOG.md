@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.1](https://github.com/georgeguimaraes/review.nvim/compare/v1.13.0...v1.13.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* Limit review keymaps and read-only mode to active review tabs ([d69e739](https://github.com/georgeguimaraes/review.nvim/commit/d69e739d389dc342f186ef51a57fb8ecfb54702a)), refs [#69](https://github.com/georgeguimaraes/review.nvim/issues/69)
+
 ## [1.13.0](https://github.com/georgeguimaraes/review.nvim/compare/v1.12.0...v1.13.0) (2026-12-18)
 
 
