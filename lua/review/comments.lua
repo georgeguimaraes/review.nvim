@@ -169,39 +169,35 @@ function M.delete_at_cursor()
   end)
 end
 
-function M.goto_next()
+local function goto_comment(direction)
   local file, line, side, commit = hooks.get_cursor_position()
-  if not file then
+  if not file or not line then
     return
   end
 
-  local comments = store.get_for_file(file, side, commit)
-  for _, comment in ipairs(comments) do
-    if comment.line > line then
-      vim.api.nvim_win_set_cursor(0, { comment.line, 0 })
-      return
+  local last = vim.api.nvim_buf_line_count(0)
+  local nearest, distance = nil, math.huge
+  for _, comment in ipairs(store.get_for_file(file, side, commit)) do
+    local target = math.max(comment.line, 1)
+    local delta = (target - line) * direction
+    if target <= last and delta > 0 and delta < distance then
+      nearest, distance = target, delta
     end
   end
 
-  notify("No more comments in this file", vim.log.levels.INFO)
+  if nearest then
+    vim.api.nvim_win_set_cursor(0, { nearest, 0 })
+  else
+    notify(direction == 1 and "No more comments in this file" or "No previous comments in this file", vim.log.levels.INFO)
+  end
+end
+
+function M.goto_next()
+  goto_comment(1)
 end
 
 function M.goto_prev()
-  local file, line, side, commit = hooks.get_cursor_position()
-  if not file then
-    return
-  end
-
-  local comments = store.get_for_file(file, side, commit)
-  for i = #comments, 1, -1 do
-    local comment = comments[i]
-    if comment.line < line then
-      vim.api.nvim_win_set_cursor(0, { comment.line, 0 })
-      return
-    end
-  end
-
-  notify("No previous comments in this file", vim.log.levels.INFO)
+  goto_comment(-1)
 end
 
 function M.list()

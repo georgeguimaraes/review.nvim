@@ -166,6 +166,47 @@ local function wait_for_diff()
   vim.uv.sleep(500)
 end
 
+T["comment navigation follows line order in both directions"] = function()
+  open_review()
+  for _, line in ipairs({ 5, 3 }) do
+    child.type_keys(line .. "G", "i")
+    wait_for(IN_POPUP, "comment popup")
+    child.type_keys("check this line", "<C-s>")
+    wait_for(E.BACK_IN_DIFF, "comment saved")
+  end
+  child.type_keys("gg", "]n")
+  eq(child.fn.line("."), 3)
+  child.type_keys("]n")
+  eq(child.fn.line("."), 5)
+  child.type_keys("[n")
+  eq(child.fn.line("."), 3)
+end
+
+T["previous comment jumps to the first line for a file comment"] = function()
+  open_review()
+  child.type_keys("F")
+  wait_for(IN_POPUP, "file comment popup")
+  child.type_keys("check the whole file", "<C-s>")
+  wait_for(E.BACK_IN_DIFF, "file comment saved")
+  child.type_keys("3G", "[n")
+  eq(child.fn.line("."), 1)
+end
+
+T["next comment skips notes past the end of a shorter revision"] = function()
+  E.git(repo, "commit", "-qam", "change both files")
+  vim.fn.writefile({ "Work in progress" }, repo .. "/README.md", "a")
+  open_review()
+  child.type_keys("G", "i")
+  wait_for(IN_POPUP, "comment popup")
+  child.type_keys("working tree only", "<C-s>")
+  wait_for(E.BACK_IN_DIFF, "comment saved")
+  child.cmd("Review commits HEAD")
+  E.wait_ready("README.md")
+  eq(child.fn.line("$"), 5)
+  child.type_keys("gg", "]n")
+  eq(child.fn.line("."), 1)
+end
+
 T["#65 switching commits preserves notes and marks until a single close"] = function()
   E.git(repo, "commit", "-qam", "change both files")
   vim.fn.writefile({ "Another change." }, repo .. "/README.md", "a")
