@@ -158,4 +158,98 @@ T["#40 popup title shows the configured submit key"] = function()
   expect_no_match(screen, "C-s: submit", true)
 end
 
+local function wait_for_diff()
+  wait_for([[(function()
+    local _, buf = require("codediff.ui.lifecycle").get_buffers(vim.api.nvim_get_current_tabpage())
+    return buf and vim.api.nvim_buf_line_count(buf) > 1
+  end)()]], "CodeDiff buffers")
+  vim.uv.sleep(500)
+end
+
+T["#69 plain CodeDiff keeps its focus and editable buffer"] = function()
+  child.cmd("CodeDiff")
+  wait_for_diff()
+  eq(child.api.nvim_get_current_win(), child.lua_get(EXPLORER_WIN))
+  child.lua([[vim.api.nvim_set_current_win((select(2, require("codediff.ui.lifecycle").get_windows(vim.api.nvim_get_current_tabpage()))))]])
+  eq(child.lua_get(REVIEW_MAPS), "")
+  eq(child.lua_get([[vim.bo.modifiable and not vim.bo.readonly]]), true)
+end
+
+T["#69 gf restores editing and returning restores review without moving focus"] = function()
+  open_review()
+  local tab = child.api.nvim_get_current_tabpage()
+  local buf = child.api.nvim_get_current_buf()
+  child.type_keys("gf")
+  wait_for([[vim.fn.tabpagenr() == 1]], "previous tab")
+  eq(child.api.nvim_get_current_buf(), buf)
+  eq(child.lua_get(REVIEW_MAPS), "")
+  eq(child.lua_get([[vim.bo.modifiable and not vim.bo.readonly]]), true)
+  child.type_keys("i")
+  eq(child.fn.mode(), "i")
+  child.type_keys("<Esc>")
+  child.api.nvim_set_current_tabpage(tab)
+  wait_for(READY, "review restored")
+  local explorer = child.lua_get(EXPLORER_WIN)
+  child.api.nvim_set_current_win(explorer)
+  child.cmd("tabprevious")
+  child.api.nvim_set_current_tabpage(tab)
+  vim.uv.sleep(500)
+  eq(child.api.nvim_get_current_win(), explorer)
+  eq(child.api.nvim_get_option_value("modifiable", { buf = buf }), false)
+end
+
+T["#69 review can keep CodeDiff's initial focus"] = function()
+  child.lua([[require("review.config").setup({ codediff = { focus_on_open = false } })]])
+  child.cmd("Review")
+  wait_for_diff()
+  eq(child.api.nvim_get_current_win(), child.lua_get(EXPLORER_WIN))
+  child.lua([[vim.api.nvim_set_current_win((select(2, require("codediff.ui.lifecycle").get_windows(vim.api.nvim_get_current_tabpage()))))]])
+  wait_for(READY, "review mappings")
+end
+
+T["#69 leaving before delayed focus keeps the editor active"] = function()
+  child.cmd("Review")
+  wait_for([[require("review.hooks").get_current_tabpage() ~= nil]], "session attached")
+  child.cmd("tabprevious")
+  vim.uv.sleep(600)
+  eq(child.fn.tabpagenr(), 1)
+  eq(child.lua_get([[require("review.hooks").get_current_tabpage() == nil]]), true)
+end
+
+T["#69 restores user mappings and releases buffers after a mode toggle"] = function()
+  child.cmd("edit README.md")
+  child.lua([[
+    vim.keymap.set("n", "i", "a", { buffer = true, desc = "my insert" })
+    require("review.config").setup({ codediff = { readonly = false } })
+  ]])
+  child.cmd("Review")
+  wait_for_diff()
+  neq(child.lua_get(REVIEW_MAPS), "")
+  child.cmd("Review toggle")
+  eq(child.lua_get([[vim.bo.modifiable]]), false)
+  child.cmd("tabprevious")
+  eq(child.lua_get([[vim.bo.modifiable and not vim.bo.readonly]]), true)
+  eq(child.fn.maparg("i", "n"), "a")
+  eq(child.lua_get(REVIEW_MAPS), "")
+end
+
+T["#69 toggling a review closed leaves the next CodeDiff independent"] = function()
+  open_review()
+  child.cmd("Review")
+  wait_for([[vim.fn.tabpagenr("$") == 1]], "review closed")
+  child.cmd("CodeDiff")
+  wait_for_diff()
+  eq(child.api.nvim_get_current_win(), child.lua_get(EXPLORER_WIN))
+end
+
+T["#69 an empty review does not capture a later CodeDiff"] = function()
+  E.git(repo, "add", ".")
+  E.git(repo, "commit", "-q", "-m", "changes")
+  child.cmd("Review")
+  wait_for([[vim.fn.execute("messages"):find("No changes to show") ~= nil]], "empty review")
+  child.cmd("CodeDiff HEAD~ HEAD")
+  wait_for_diff()
+  eq(child.api.nvim_get_current_win(), child.lua_get(EXPLORER_WIN))
+end
+
 return T

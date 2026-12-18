@@ -10,14 +10,11 @@ local current_tabpage = nil
 ---@type number|nil Autocmd group for buffer events
 local buf_augroup = nil
 
----@type table<number, boolean> Tabpages whose modified pane was already focused once
-local focused_tabpages = {}
-
 ---@type table<number, {modifiable: boolean, readonly: boolean}> Option values before review made a buffer readonly
 local saved_buf_options = {}
 
 ---Make a buffer readonly for the review, remembering what it was before so
----on_session_closed can put it back (working-tree buffers outlive the review).
+---on_tab_leave can put it back (working-tree buffers outlive the review).
 ---@param bufnr number|nil
 local function make_readonly(bufnr)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
@@ -272,25 +269,12 @@ end
 
 -- Called when codediff session is created
 function M.on_session_created(tabpage)
-  current_tabpage = tabpage
-
   local lifecycle = get_lifecycle()
   if not lifecycle then
     return
   end
 
-  local orig_buf, mod_buf = lifecycle.get_buffers(tabpage)
-
-  -- Set filetype for syntax highlighting (needed for commit reviews)
-  local raw_orig_path, raw_mod_path = lifecycle.get_paths(tabpage)
-  set_buffer_filetype(orig_buf, raw_orig_path)
-  set_buffer_filetype(mod_buf, raw_mod_path)
-
-  -- Make buffers readonly if configured
-  if config.get().codediff.readonly then
-    make_readonly(orig_buf)
-    make_readonly(mod_buf)
-  end
+  M.on_file_changed(tabpage)
 
   -- Clear old autocmds
   if buf_augroup then
@@ -315,16 +299,8 @@ function M.on_session_created(tabpage)
     end,
   })
 
-  -- Initial render with delay for buffers to be ready
-  vim.defer_fn(function()
-    marks.refresh()
-  end, 100)
-
-  -- Focus the modified (right) pane, but only on the first setup of this
-  -- tabpage. CodeDiffOpen fires again on every file switch, and refocusing
-  -- then steals the cursor from users who moved to the explorer.
-  if not focused_tabpages[tabpage] then
-    focused_tabpages[tabpage] = true
+  if config.get().codediff.focus_on_open and not vim.t[tabpage].review_focused then
+    vim.t[tabpage].review_focused = true
     vim.defer_fn(function()
       M._focus_modified_pane(lifecycle, tabpage)
     end, 150)
@@ -332,6 +308,9 @@ function M.on_session_created(tabpage)
 end
 
 function M._focus_modified_pane(lifecycle, tabpage)
+  if vim.api.nvim_get_current_tabpage() ~= tabpage then
+    return
+  end
   local cur_cfg = vim.api.nvim_win_get_config(vim.api.nvim_get_current_win())
   if cur_cfg.relative ~= "" then
     return
@@ -342,11 +321,8 @@ function M._focus_modified_pane(lifecycle, tabpage)
   end
 end
 
--- Called when codediff session is closed
-function M.on_session_closed()
-  if current_tabpage then
-    focused_tabpages[current_tabpage] = nil
-  end
+-- A working-tree buffer can also be open in another tab.
+function M.on_tab_leave()
   current_tabpage = nil
   M.restore_buffer_options()
   -- Clean up autocmds

@@ -90,6 +90,8 @@ Some notes on this snippet:
 
 `:Review` opens your staged and unstaged changes in a side-by-side diff. The diff opens in a new tab, with a file panel on the left. `:Review commits` lets you pick commits instead. `:Review branch` shows a list of branches, with your current branch first.
 
+Run `:CodeDiff` directly to use CodeDiff with its own focus, keymaps, and editing settings. Review keymaps and read-only mode apply only while you are in a review tab. Press `gf` to edit the file in the previous tab. Return to the review tab to resume the review.
+
 When you review your current branch, review.nvim compares the merge base with your working tree. Thus, the diff includes your uncommitted changes. When you review a different branch, such as `origin/feature-x`, review.nvim compares commits and does not check out the branch.
 
 The base is `origin/HEAD`, `main` or `master`. To use a different base, set `branch.base` or give the base as the second argument. To pick the base from a list after the target, set `branch.pick_base = true`. `:Review branch TARGET [BASE]` never opens a picker.
@@ -225,6 +227,7 @@ To disable a keymap, set it to `false`.
 **Other options**
 | Option | Default | Meaning |
 |--------|---------|---------|
+| `codediff.focus_on_open` | `true` | Focus the modified pane when a review opens. Set this option to `false` to keep CodeDiff’s initial focus. |
 | `codediff.readonly` | `true` | Make the diff panes read-only and use the single-key mappings above |
 | `branch.base` | `nil` | The base for `:Review branch`. With `nil`, use `origin/HEAD`, then `main` or `master` |
 | `branch.pick_base` | `false` | After you pick a target, open a second picker for its base |
@@ -256,6 +259,7 @@ require("review").setup({
   },
   codediff = {
     readonly = true,
+    focus_on_open = true,
   },
   branch = {
     base = "main",

@@ -53,6 +53,7 @@ local M = {}
 
 ---@class ReviewCodediffConfig
 ---@field readonly boolean
+---@field focus_on_open boolean
 
 ---@type ReviewConfig
 M.defaults = {
@@ -116,6 +117,7 @@ M.defaults = {
   },
   codediff = {
     readonly = true,
+    focus_on_open = true,
   },
 }
 

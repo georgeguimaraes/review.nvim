@@ -45,7 +45,9 @@ Features:
 ==============================================================================
 3. COMMANDS                                                 *review-commands*
 
-All commands start with `:Review`.
+All commands start with `:Review`. A direct `:CodeDiff` keeps CodeDiff’s settings.
+When you leave the review tab, review.nvim restores the previous keymaps and editing settings.
+When you return, review.nvim applies the review settings again.
 
                                                                      *:Review*
 :Review                     Open the codediff view with the review keymaps.
@@ -158,6 +160,7 @@ are optional. The example shows the default values.
 
       codediff = {
         readonly = true,
+        focus_on_open = true,
       },
 
       branch = {
@@ -177,6 +180,10 @@ are optional. The example shows the default values.
 <
 
                                                      *review-config-codediff*
+codediff.focus_on_open ~
+    By default, a review opens with the cursor in the modified pane.
+    Set this option to false to keep CodeDiff’s initial focus.
+
 codediff.readonly ~
     When true (default), the diff buffers are read-only and single-key
     keymaps are active (for example, `i` adds a comment). When false, the

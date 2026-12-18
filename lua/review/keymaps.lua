@@ -17,25 +17,23 @@ local function is_enabled(key)
   return key ~= nil and key ~= false and key ~= ""
 end
 
---- Delete a keymap from a buffer if it exists
----@param bufnr number
----@param mode string
----@param lhs string|nil
-local function del_keymap(bufnr, mode, lhs)
-  if lhs and vim.api.nvim_buf_is_valid(bufnr) then
-    pcall(vim.keymap.del, mode, lhs, { buffer = bufnr })
-  end
-end
-
---- Delete all tracked keymaps from a buffer
----@param bufnr number
 local function clear_buffer_keymaps(bufnr)
   local tracked = keymapped_buffers[bufnr]
-  if tracked then
-    for _, entry in ipairs(tracked) do
-      del_keymap(bufnr, entry[1], entry[2])
-    end
+  if not tracked or not vim.api.nvim_buf_is_loaded(bufnr) then
+    return
   end
+  vim.api.nvim_buf_call(bufnr, function()
+    for i = #tracked, 1, -1 do
+      local entry = tracked[i]
+      local current = vim.fn.maparg(entry.lhs, entry.mode, false, true)
+      if current.buffer == 1 and (current.callback or current.rhs) == entry.rhs then
+        vim.keymap.del(entry.mode, entry.lhs, { buffer = bufnr })
+        if entry.previous.buffer == 1 then
+          vim.fn.mapset(entry.mode, false, entry.previous)
+        end
+      end
+    end
+  end)
 end
 
 --- Format a keymap string for display
@@ -218,18 +216,20 @@ local function set_buffer_keymaps(bufnr)
   local readonly = cfg.codediff.readonly
   local mapped = {}
 
-  local function set(lhs, rhs, desc)
+  local function map(mode, lhs, rhs, desc)
     if is_enabled(lhs) then
-      vim.keymap.set("n", lhs, rhs, { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = desc })
-      table.insert(mapped, { "n", lhs })
+      local previous = vim.fn.maparg(lhs, mode, false, true)
+      vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = desc })
+      table.insert(mapped, { mode = mode, lhs = lhs, rhs = rhs, previous = previous })
     end
   end
 
+  local function set(lhs, rhs, desc)
+    map("n", lhs, rhs, desc)
+  end
+
   local function set_visual(lhs, rhs, desc)
-    if is_enabled(lhs) then
-      vim.keymap.set("x", lhs, rhs, { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = desc })
-      table.insert(mapped, { "x", lhs })
-    end
+    map("x", lhs, rhs, desc)
   end
 
   -- File navigation: skip files marked as reviewed. With no marks, use
@@ -322,18 +322,22 @@ function M.setup_keymaps(tabpage)
   end
   augroup = vim.api.nvim_create_augroup("review_keymaps", { clear = true })
 
-  -- Clear keymaps from all tracked buffers
-  for bufnr in pairs(keymapped_buffers) do
-    clear_buffer_keymaps(bufnr)
-  end
-  keymapped_buffers = {}
+  M.clear_keymaps()
+
+  vim.api.nvim_create_autocmd("BufUnload", {
+    group = augroup,
+    callback = function(ev)
+      clear_buffer_keymaps(ev.buf)
+      keymapped_buffers[ev.buf] = nil
+    end,
+  })
 
   -- Set keymaps on both diff buffers. The current buffer may be the explorer
   -- (session setup runs before focus lands on the diff), so don't use that.
   local orig_buf, mod_buf = lifecycle.get_buffers(tabpage)
   for _, bufnr in ipairs({ orig_buf, mod_buf }) do
     if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
-      set_buffer_keymaps(bufnr)
+      vim.api.nvim_buf_call(bufnr, function() set_buffer_keymaps(bufnr) end)
     end
   end
 
