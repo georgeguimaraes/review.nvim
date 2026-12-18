@@ -19,26 +19,24 @@ function M.select(view, hash, path, done)
   if not commit then
     return false
   end
+  -- Move before the asynchronous load so it cannot undo a later cursor move.
+  local empty = commit.data.file_count == 0
+  if empty and view.is_hidden then
+    require("codediff.ui.history").toggle_visibility(view)
+  end
+  if commit._line and not view.is_hidden and view.winid and vim.api.nvim_win_is_valid(view.winid) then
+    vim.api.nvim_win_set_cursor(view.winid, { commit._line, 0 })
+    if empty then
+      vim.api.nvim_set_current_win(view.winid)
+      return true
+    end
+  end
+
   view.load_commit_files(commit, function(err)
     if err or vim.api.nvim_get_current_tabpage() ~= view.tabpage then
       return
     end
-    local row = view.tree:get_node("commit:" .. hash)
-    if not row then
-      return
-    end
     local files = view.data.files[hash] or {}
-    if #files == 0 and view.is_hidden then
-      require("codediff.ui.history").toggle_visibility(view)
-    end
-    if row._line and not view.is_hidden and view.winid and vim.api.nvim_win_is_valid(view.winid) then
-      vim.api.nvim_win_set_cursor(view.winid, { row._line, 0 })
-      if #files == 0 then
-        -- Empty commits have no diff. Keep navigation and marking on the commit row.
-        vim.api.nvim_set_current_win(view.winid)
-        return
-      end
-    end
     for _, file in ipairs(files) do
       if not path or file.path == path or file.old_path == path then
         local node = view.tree:get_node("file:" .. hash .. ":" .. file.path)

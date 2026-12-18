@@ -110,9 +110,11 @@ T["the sidebar can mark and unmark a commit other than the active one"] = functi
   ]])
   local function toggle()
     child.fn.search(hashes[2]:sub(1, 8), "w")
+    expect_match(child.fn.getline("."), "version 2", true)
     child.type_keys("r")
   end
   toggle()
+  E.wait_for([[vim.fn.getline("."):find("version 1") ~= nil]], "next unreviewed commit row")
   eq(marked(2), true)
   eq(marked(3), false)
   toggle()
