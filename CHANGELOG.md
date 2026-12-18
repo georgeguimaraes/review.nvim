@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.13.0](https://github.com/georgeguimaraes/review.nvim/compare/v1.12.0...v1.13.0) (2026-12-18)
+
+
+### Features
+
+* Support notes outside Git repositories ([b928f61](https://github.com/georgeguimaraes/review.nvim/commit/b928f61b21fb6e188e7aff42eda510b79e75963e)), refs [#73](https://github.com/georgeguimaraes/review.nvim/issues/73)
+
+
+### Bug Fixes
+
+* Resolve note paths inside Git repositories on Windows ([810524c](https://github.com/georgeguimaraes/review.nvim/commit/810524cbf4928c072da2465611722f32bdba826b))
+
+
+### Miscellaneous
+
+* **ci:** Pin GitHub Actions to commit SHAs ([0a379fa](https://github.com/georgeguimaraes/review.nvim/commit/0a379fae01709645956005f76c4650b7740931a3))
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.3 ([#75](https://github.com/georgeguimaraes/review.nvim/issues/75)) ([840a622](https://github.com/georgeguimaraes/review.nvim/commit/840a622266cf6a7f84758e929b13e09bd7d4d8f5))
+* **deps:** bump rhysd/action-setup-vim from 1.6.1 to 1.6.2 ([#74](https://github.com/georgeguimaraes/review.nvim/issues/74)) ([e82e2e2](https://github.com/georgeguimaraes/review.nvim/commit/e82e2e2afd5ff82d7e4e17ec9b91fc8dfabb94b9))
+
 ## [1.12.0](https://github.com/georgeguimaraes/review.nvim/compare/v1.11.0...v1.12.0) (2026-10-13)
 
 
