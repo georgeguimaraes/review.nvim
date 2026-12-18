@@ -164,6 +164,18 @@ T["comment box wrapping"]["breaks a word that is longer than the box"] = functio
   eq(table.concat(box_content(lines)), text)
 end
 
+T["comment box wrapping"]["keeps wide characters and explicit line breaks"] = function()
+  local word = string.rep("確認", 60)
+  store.add("test_file.lua", 3, "note", word .. "\n\nDone")
+  marks.render_for_buffer(bufnr)
+  local lines = box_text_lines()
+  expect_fits_window(lines)
+  local content = box_content(lines)
+  eq(table.remove(content), "Done")
+  eq(table.remove(content), "")
+  eq(table.concat(content), word)
+end
+
 T["comment box wrapping"]["leaves room for the sign column that the comment opens"] = function()
   vim.wo.signcolumn = "auto"
   local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]

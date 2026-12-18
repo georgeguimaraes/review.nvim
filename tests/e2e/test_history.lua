@@ -86,6 +86,31 @@ T["a range keeps notes on the same file and line separate by commit"] = function
   expect_match(markdown, hashes[2]:sub(1, 8) .. ":api.lua:2` - second note", true)
 end
 
+T["resizing history wraps only the selected commit's note and preserves its export"] = function()
+  open_history()
+  local text = vim.trim(string.rep("check the return value ", 10))
+  note(text)
+  child.type_keys("<Tab>")
+  wait_version(2)
+  note("another revision")
+  child.type_keys("<S-Tab>")
+  wait_version(3)
+  local box = [[(function()
+    local ns = vim.api.nvim_create_namespace("review")
+    local marks = vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true })
+    return marks[1] and marks[1][4].virt_lines or {}
+  end)()]]
+  E.wait_for("#" .. box .. " > 2", "comment on the latest revision")
+  local wide = #child.lua_get(box)
+  child.cmd("vertical resize 38")
+  E.wait_for("#" .. box .. " > " .. wide, "wrapped history comment")
+  local rendered = vim.inspect(child.lua_get(box))
+  expect_match(rendered, "check the return", true)
+  H.expect_no_match(rendered, "another revision", true)
+  child.cmd("Review export")
+  expect_match(child.fn.getreg("+"), hashes[3]:sub(1, 8) .. ":api.lua:2` - " .. text, true)
+end
+
 T["marking a commit advances and navigation skips it in both directions"] = function()
   open_history()
   child.type_keys("<Tab>")
