@@ -173,6 +173,10 @@ local function open_codediff(opts)
   if opened then
     vim.t.review_active = true
     refresh_session({})
+    -- Switching diffs keeps the review's comments and marks.
+    if vim.api.nvim_tabpage_is_valid(origin) and vim.t[origin].review_active then
+      vim.cmd("tabclose " .. vim.api.nvim_tabpage_get_number(origin))
+    end
   end
 end
 
