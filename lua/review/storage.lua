@@ -55,6 +55,26 @@ function M.archive_dir()
   return data_dir .. "/archive"
 end
 
+-- Keep the lock across the read, change and rename. Do not run user callbacks here.
+function M.with_lock(fn)
+  vim.fn.mkdir(data_dir, "p")
+  local lock = M.get_storage_path() .. ".lock"
+  local deadline = vim.uv.hrtime() + 500e6
+  while true do
+    local ok, err, code = vim.uv.fs_mkdir(lock, 448)
+    if ok then break end
+    if code ~= "EEXIST" then error(err) end
+    if vim.uv.hrtime() >= deadline then
+      error("Review store is busy. Check for an abandoned lock at " .. lock)
+    end
+    vim.uv.sleep(5)
+  end
+  local ok, result = pcall(fn)
+  assert(vim.uv.fs_rmdir(lock))
+  if not ok then error(result, 0) end
+  return result
+end
+
 ---Move the live file into the archive so a close or clear never loses text.
 ---@return string|nil archived file path, nil when there was nothing to archive
 function M.archive()
@@ -65,27 +85,39 @@ function M.archive()
   local dir = M.archive_dir()
   pcall(vim.fn.mkdir, dir, "p")
   local h = vim.fn.fnamemodify(path, ":t:r")
+  -- Old releases copied branch stores during migration. Keep those backups
+  -- out of the import path before removing the live store.
+  if utils.git_root() then
+    for _, legacy in ipairs(vim.fn.globpath(data_dir, h .. "-*.json", false, true)) do
+      local backup = legacy .. ".migrated"
+      assert(not vim.uv.fs_stat(backup), "Review backup already exists: " .. backup)
+      assert(vim.uv.fs_rename(legacy, backup))
+    end
+  end
   local target = string.format("%s/%s-%s.json", dir, h, os.date("%Y%m%d-%H%M%S"))
   local n = 1
   while vim.fn.filereadable(target) == 1 do
     target = string.format("%s/%s-%s-%d.json", dir, h, os.date("%Y%m%d-%H%M%S"), n)
     n = n + 1
   end
-  if os.rename(path, target) then
-    return target
-  end
-  return nil
+  assert(vim.uv.fs_rename(path, target))
+  return target
 end
 
----@param path string
----@param data table
 local function write_json(path, data)
-  pcall(vim.fn.mkdir, vim.fn.fnamemodify(path, ":h"), "p")
-  local file = io.open(path, "w")
-  if file then
-    file:write(vim.fn.json_encode(data))
-    file:close()
+  vim.fn.mkdir(data_dir, "p")
+  local json = vim.fn.json_encode(data)
+  local fd, tmp = vim.uv.fs_mkstemp(path .. ".XXXXXX")
+  assert(fd, tmp)
+  local written, err = vim.uv.fs_write(fd, json, 0)
+  local closed, close_err = vim.uv.fs_close(fd)
+  if written == #json and closed then
+    local ok
+    ok, err = vim.uv.fs_rename(tmp, path)
+    if ok then return end
   end
+  vim.uv.fs_unlink(tmp)
+  error(err or close_err or "Incomplete write to " .. path)
 end
 
 ---@param comments table
@@ -119,41 +151,33 @@ end
 ---@param path string
 ---@return table|nil
 local function read_json(path)
-  local file = io.open(path, "r")
-  if not file then
-    return nil
-  end
+  local file, err, code = io.open(path, "r")
+  if not file and code == 2 then return nil end
+  assert(file, err)
   local content = file:read("*a")
   file:close()
-  if content and content ~= "" then
-    local ok, data = pcall(vim.fn.json_decode, content)
-    if ok and type(data) == "table" then
-      return data
-    end
+  local ok, data = pcall(vim.fn.json_decode, content)
+  if not ok or type(data) ~= "table" then
+    error("Invalid review data in " .. path)
   end
-  return nil
+  return data
 end
 
----@return table
-function M.load()
+function M.load(locked)
   schedule_cleanup()
+  local path = M.get_storage_path()
+  local data = read_json(path)
+  if data then return data end
 
-  local data = read_json(M.get_storage_path())
-  if data then
-    return data
-  end
-
-  -- First run after the per-repo store: adopt the current branch's old file
+  -- Move the legacy file only once. A later close must not restore it.
   local legacy = M.legacy_storage_path()
-  if legacy and vim.fn.filereadable(legacy) == 1 then
-    data = read_json(legacy)
-    if data then
-      M.save(data)
-      return data
-    end
+  if not legacy or vim.fn.filereadable(legacy) == 0 then return {} end
+  if not locked then
+    return M.with_lock(function() return M.load(true) end)
   end
-
-  return {}
+  data = read_json(legacy)
+  assert(vim.uv.fs_rename(legacy, path))
+  return data
 end
 
 function M.clear()

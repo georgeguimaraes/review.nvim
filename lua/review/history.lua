@@ -1,7 +1,6 @@
 local M = {}
 
 local reviewed = require("review.reviewed")
-local storage = require("review.storage")
 
 local function current_hash(view)
   if vim.api.nvim_get_current_buf() == view.bufnr then
@@ -87,16 +86,9 @@ function M.toggle_current(view)
   if not hash then
     return false
   end
-  local key = "commit:" .. hash
-  local marks = reviewed.get_marks()
-  if marks[key] then
-    marks[key] = nil
-  else
-    marks[key] = os.time()
-  end
-  storage.save_reviewed(marks)
+  local marked = reviewed.toggle_mark("commit:" .. hash)
   M.redraw(view)
-  return marks[key] ~= nil and M.navigate(view, "next")
+  return marked and M.navigate(view, "next")
 end
 
 function M.attach(view)

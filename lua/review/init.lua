@@ -130,18 +130,19 @@ function M.setup(opts)
     end,
   })
 
-  -- Comment boxes wrap to the window width: draw them again when it changes
-  vim.api.nvim_create_autocmd({ "WinResized", "VimResized" }, {
+  vim.api.nvim_create_autocmd({ "FocusGained", "WinResized", "VimResized" }, {
     group = augroup,
-    callback = function()
+    callback = function(ev)
+      local focus = ev.event == "FocusGained"
+      store.load(focus)
+      if focus then require("review.reviewed").reset() end
       local marks = require("review.marks")
       marks.refresh()
       local orig_buf, mod_buf = hooks.get_buffers()
-      store.load()
       for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
         local buf = vim.api.nvim_win_get_buf(win)
         local file = hooks.plain_buffer_file(buf)
-        if file and buf ~= orig_buf and buf ~= mod_buf and #store.get_for_file(file) > 0 then
+        if file and buf ~= orig_buf and buf ~= mod_buf and (focus or #store.get_for_file(file) > 0) then
           marks.render_for_buffer(buf, "new", file)
         end
       end
@@ -177,7 +178,7 @@ local function open_codediff(opts)
     return
   end
 
-  store.load()
+  store.load(true)
   notify_other_branch_comments()
 
   -- CodeDiff creates its tab asynchronously and emits no event on failure.
@@ -319,21 +320,21 @@ end
 ---Close the review: export, then (by default) archive and clear the comments
 ---so the next review starts empty. C and :Review export never clear.
 function M.close()
+  store.load(true)
+  local snapshot = {
+    path = storage.get_storage_path(),
+    comments = vim.deepcopy(store.get_all_by_file()),
+    marks = storage.load_reviewed(),
+  }
   local markdown, count = export.deliver()
   local message = markdown and export.delivered_message(count) or nil
 
   vim.cmd("tabclose")
 
   if config.get().export.clear_on_close ~= false then
-    if markdown then
-      store.archive_and_clear()
-      require("review.marks").clear_all()
-      message = message .. ", archived and cleared"
-    else
-      -- Nothing to export, but the round still ends: drop the reviewed marks
-      storage.clear_reviewed()
-      require("review.reviewed").reset()
-    end
+    if store.archive_and_clear(snapshot) == false then return end
+    require("review.marks").clear_all()
+    if message then message = message .. ", archived and cleared" end
   end
   if message then
     vim.notify(message, vim.log.levels.INFO, { title = "review.nvim" })

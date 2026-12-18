@@ -141,7 +141,9 @@ T["deliver"]["keeps creation order across files, edits and reloads"] = function(
   local second = store.add("a.lua", 1, "note", "use it")
   local third = store.add("z.lua", 2, "note", "test it")
   first.created_at, second.created_at, third.created_at = 100, 100, 101
-  first.id, second.id = "comment_100_9", "comment_100_10"
+  first.id, second.id = "comment_100_9", "comment_100_10_1234"
+  require("review.storage").save({ ["z.lua"] = { first, third }, ["a.lua"] = { second } })
+  store.load(true)
   store.update(first.id, "define it")
   store.reset()
   store.load()

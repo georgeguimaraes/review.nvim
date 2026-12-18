@@ -92,6 +92,7 @@ function M.delivered_message(count)
 end
 
 function M.to_clipboard()
+  store.load(true)
   local markdown, count = M.deliver()
   if not markdown then
     notify("No comments to export", vim.log.levels.WARN)
@@ -126,6 +127,7 @@ function M.to_clipboard()
 end
 
 function M.preview()
+  store.load(true)
   local markdown = M.generate_markdown()
 
   local buf = vim.api.nvim_create_buf(false, true)
@@ -138,6 +140,7 @@ function M.preview()
 end
 
 function M.to_sidekick()
+  store.load(true)
   local ok, sidekick_cli = pcall(require, "sidekick.cli")
   if not ok then
     notify("sidekick.nvim not installed", vim.log.levels.ERROR)

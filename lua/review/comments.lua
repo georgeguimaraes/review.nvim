@@ -37,8 +37,9 @@ function M.add_at_cursor(initial_type)
 
   popup.open(initial_type or "note", nil, function(comment_type, text)
     if comment_type and text then
-      store.add(file, line, comment_type, text, nil, side, commit)
+      local saved = store.add(file, line, comment_type, text, nil, side, commit)
       refresh_marks(target_buf)
+      if not saved then return false end
       notify(string.format("Added %s comment", comment_type), vim.log.levels.INFO)
     end
   end)
@@ -62,16 +63,18 @@ function M.file_comment(initial_type)
   if existing then
     popup.open(existing.type, existing.text, function(new_type, text)
       if new_type and text then
-        store.update(existing.id, text, new_type)
+        local saved = store.update(existing.id, text, new_type, existing)
         refresh_marks(target_buf)
+        if not saved then return false end
         notify("File comment updated", vim.log.levels.INFO)
       end
     end)
   else
     popup.open(initial_type or "note", nil, function(comment_type, text)
       if comment_type and text then
-        store.add(file, 0, comment_type, text, nil, nil, commit)
+        local saved = store.add(file, 0, comment_type, text, nil, nil, commit)
         refresh_marks(target_buf)
+        if not saved then return false end
         notify(string.format("Added %s file comment", comment_type), vim.log.levels.INFO)
       end
     end)
@@ -106,8 +109,9 @@ function M.add_for_range(initial_type, start_line, end_line)
 
   popup.open(initial_type or "note", nil, function(comment_type, text)
     if comment_type and text then
-      store.add(file, start_line, comment_type, text, end_line, side, commit)
+      local saved = store.add(file, start_line, comment_type, text, end_line, side, commit)
       refresh_marks(target_buf)
+      if not saved then return false end
       notify(string.format("Added %s comment", comment_type), vim.log.levels.INFO)
     end
   end)
@@ -132,9 +136,9 @@ function M.edit_at_cursor()
 
   popup.open(comment.type, comment.text, function(new_type, text)
     if new_type and text then
-      store.update(comment.id, text, new_type)
-      -- Schedule refresh to run after popup is fully closed
+      local saved = store.update(comment.id, text, new_type, comment)
       refresh_marks(target_buf)
+      if not saved then return false end
       notify("Comment updated", vim.log.levels.INFO)
     end
   end)
@@ -161,10 +165,9 @@ function M.delete_at_cursor()
     prompt = "Delete this comment?",
   }, function(choice)
     if choice == "Yes" then
-      store.delete(comment.id)
-      -- Schedule refresh to run after UI is closed
+      local saved = store.delete(comment.id, comment)
       refresh_marks(target_buf)
-      notify("Comment deleted", vim.log.levels.INFO)
+      if saved then notify("Comment deleted", vim.log.levels.INFO) end
     end
   end)
 end
@@ -201,6 +204,7 @@ function M.goto_prev()
 end
 
 function M.list()
+  store.load(true)
   local config = require("review.config").get()
   local all_comments = store.get_all()
 

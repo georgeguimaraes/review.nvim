@@ -154,21 +154,28 @@ function M.is_reviewed(explorer, file)
   return key ~= nil and M.get_marks()[key] ~= nil
 end
 
----Save the marks, dropping the ones for files in this review whose content
----changed since: they can never match again.
-local function save(explorer, all)
-  local current, in_review = {}, {}
-  for _, key in pairs(keys_for(explorer)) do
-    current[key] = true
-    in_review[key:match("^%S+ %S+ (.*)$")] = true
-  end
-  for key in pairs(all) do
-    local path = key:match("^%S+ %S+ (.*)$")
-    if path and in_review[path] and not current[key] then
-      all[key] = nil
+-- Apply the action the reviewer saw, even if the other editor just toggled it.
+function M.toggle_mark(key, explorer)
+  local previous = M.get_marks()
+  local value = not previous[key] and os.time() or nil
+  local keys = explorer and keys_for(explorer)
+  marks = storage.with_lock(function()
+    local latest = storage.load_reviewed()
+    -- Only prune versions that changed in this explorer. A different
+    -- comparison can have its own mark for the same path.
+    if explorer then
+      for file, old in pairs(explorer.review_keys or {}) do
+        if keys[file] and keys[file] ~= old and latest[old] == previous[old] then
+          latest[old] = nil
+        end
+      end
     end
-  end
-  storage.save_reviewed(all)
+    latest[key] = value
+    storage.save_reviewed(latest)
+    return latest
+  end)
+  if explorer then explorer.review_keys = keys end
+  return value ~= nil
 end
 
 local function redraw(explorer)
@@ -285,18 +292,13 @@ function M.toggle_current(explorer)
     return false
   end
 
-  local all = M.get_marks()
-  if all[key] then
-    all[key] = nil
-    save(explorer, all)
-    redraw(explorer)
+  local marked = M.toggle_mark(key, explorer)
+  redraw(explorer)
+  if not marked then
     notify(string.format("Unmarked %s (%d/%d reviewed)", file.path, progress(explorer, files)))
     return false
   end
 
-  all[key] = os.time()
-  save(explorer, all)
-  redraw(explorer)
   notify(string.format("Reviewed %s (%d/%d)", file.path, progress(explorer, files)))
   local _, moved = M.skip_to_unreviewed(explorer, "next")
   return moved
