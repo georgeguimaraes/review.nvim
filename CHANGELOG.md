@@ -1,5 +1,58 @@
 # Changelog
 
+**Upgrading to 1.14.0**
+
+* `:Review commits` now opens the history sidebar in place of the commit picker. Use `:Review commits main..HEAD` for individual commits or `:Review commits main HEAD` for one combined diff. [Review one commit at a time](README.md#review-one-commit-at-a-time)
+* In history, `r` marks a whole commit. Notes and marks follow the commit hash. The comment list and exports show the first eight characters of the hash. [#64](https://github.com/georgeguimaraes/review.nvim/issues/64)
+* Set `export.sort = "created"` to keep comments in the order you wrote them. The default remains file path and line number. You can also supply a comparison function. [#70](https://github.com/georgeguimaraes/review.nvim/issues/70)
+
+## [1.14.0](https://github.com/georgeguimaraes/review.nvim/compare/v1.13.1...v1.14.0) (2026-12-18)
+
+
+### Features
+
+* Review individual commits in the CodeDiff history sidebar ([3232fc7](https://github.com/georgeguimaraes/review.nvim/commit/3232fc753ddd24c8bb8538328b676f6a8b67b795)), refs [#64](https://github.com/georgeguimaraes/review.nvim/issues/64)
+* Support creation order and custom sorting for comments ([75167df](https://github.com/georgeguimaraes/review.nvim/commit/75167df158ad38b0d7466ab2bbe71e9e245337ac)), refs [#70](https://github.com/georgeguimaraes/review.nvim/issues/70)
+
+
+### Bug Fixes
+
+* Move the history cursor before loading commit files ([e62e6a6](https://github.com/georgeguimaraes/review.nvim/commit/e62e6a68db38151fd34896aa07193c5a3a3d10bf))
+* Navigate to the nearest comment within the current file ([bc98145](https://github.com/georgeguimaraes/review.nvim/commit/bc9814593ddfc1005e1cad577dae402a6d6de31d))
+* Replace the current review tab when switching diffs ([2e95475](https://github.com/georgeguimaraes/review.nvim/commit/2e95475adc8480225079104549ad758b4681f21d)), refs [#65](https://github.com/georgeguimaraes/review.nvim/issues/65)
+* Send review comments to Sidekick as literal text ([33b12ac](https://github.com/georgeguimaraes/review.nvim/commit/33b12acc7434b6122225a20778230a1a8ecccbb3))
+
+
+### Documentation
+
+* Explain commit reviews, tab replacement, and comment sorting ([dedb6b6](https://github.com/georgeguimaraes/review.nvim/commit/dedb6b676d1e0d673aae0217b43f3edb6700d4d3))
+
+## [1.13.1](https://github.com/georgeguimaraes/review.nvim/compare/v1.13.0...v1.13.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* Limit review keymaps and read-only mode to active review tabs ([d69e739](https://github.com/georgeguimaraes/review.nvim/commit/d69e739d389dc342f186ef51a57fb8ecfb54702a)), refs [#69](https://github.com/georgeguimaraes/review.nvim/issues/69)
+
+## [1.13.0](https://github.com/georgeguimaraes/review.nvim/compare/v1.12.0...v1.13.0) (2026-12-18)
+
+
+### Features
+
+* Support notes outside Git repositories ([b928f61](https://github.com/georgeguimaraes/review.nvim/commit/b928f61b21fb6e188e7aff42eda510b79e75963e)), refs [#73](https://github.com/georgeguimaraes/review.nvim/issues/73)
+
+
+### Bug Fixes
+
+* Resolve note paths inside Git repositories on Windows ([810524c](https://github.com/georgeguimaraes/review.nvim/commit/810524cbf4928c072da2465611722f32bdba826b))
+
+
+### Miscellaneous
+
+* **ci:** Pin GitHub Actions to commit SHAs ([0a379fa](https://github.com/georgeguimaraes/review.nvim/commit/0a379fae01709645956005f76c4650b7740931a3))
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.3 ([#75](https://github.com/georgeguimaraes/review.nvim/issues/75)) ([840a622](https://github.com/georgeguimaraes/review.nvim/commit/840a622266cf6a7f84758e929b13e09bd7d4d8f5))
+* **deps:** bump rhysd/action-setup-vim from 1.6.1 to 1.6.2 ([#74](https://github.com/georgeguimaraes/review.nvim/issues/74)) ([e82e2e2](https://github.com/georgeguimaraes/review.nvim/commit/e82e2e2afd5ff82d7e4e17ec9b91fc8dfabb94b9))
+
 ## [1.12.0](https://github.com/georgeguimaraes/review.nvim/compare/v1.11.0...v1.12.0) (2026-10-13)
 
 

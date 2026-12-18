@@ -13,7 +13,7 @@ end
 local marks, marks_path = nil, nil
 
 -- Reload when the repo (and so the marks file) changes, e.g. after :cd
-local function get_marks()
+function M.get_marks()
   local path = storage.reviewed_path()
   if not marks or path ~= marks_path then
     marks, marks_path = storage.load_reviewed(), path
@@ -147,11 +147,11 @@ end
 ---@param file { path: string, group: string }
 ---@return boolean
 function M.is_reviewed(explorer, file)
-  if not explorer.data.git_root or next(get_marks()) == nil then
+  if not explorer.data.git_root or next(M.get_marks()) == nil then
     return false
   end
   local key = keys_for(explorer)[file.group .. "\0" .. file.path]
-  return key ~= nil and get_marks()[key] ~= nil
+  return key ~= nil and M.get_marks()[key] ~= nil
 end
 
 ---Save the marks, dropping the ones for files in this review whose content
@@ -285,7 +285,7 @@ function M.toggle_current(explorer)
     return false
   end
 
-  local all = get_marks()
+  local all = M.get_marks()
   if all[key] then
     all[key] = nil
     save(explorer, all)
@@ -305,6 +305,11 @@ end
 ---Forget all marks (the sidecar file is removed with the comment store).
 function M.reset()
   marks = nil
+  local tab = hooks.get_current_tabpage()
+  local history = tab and hooks.get_history(tab)
+  if history then
+    return require("review.history").redraw(history)
+  end
   local explorer = hooks.get_explorer(vim.api.nvim_get_current_tabpage())
   if explorer then
     redraw(explorer)
@@ -345,9 +350,13 @@ end
 ---the formatter, so redraw it when there are marks to show.
 ---@param tabpage number
 function M.attach(tabpage)
+  local history = hooks.get_history(tabpage)
+  if history then
+    return require("review.history").attach(history)
+  end
   install_formatter()
   local explorer = hooks.get_explorer(tabpage)
-  if explorer and next(get_marks()) ~= nil then
+  if explorer and next(M.get_marks()) ~= nil then
     redraw(explorer)
   end
 end

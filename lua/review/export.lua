@@ -7,9 +7,25 @@ local function notify(msg, level)
   vim.notify(msg, level, { title = "review.nvim" })
 end
 
+---@param comment Comment
 ---@return string
-function M.generate_markdown()
-  local all_comments = store.get_all()
+function M.location(comment)
+  local location = comment.commit and (comment.commit:sub(1, 8) .. ":" .. comment.file) or comment.file
+  if comment.line == 0 then
+    return location
+  end
+  local prefix = comment.side == "old" and "~" or ""
+  location = location .. ":" .. prefix .. comment.line
+  if comment.line_end and comment.line_end ~= comment.line then
+    location = location .. "-" .. prefix .. comment.line_end
+  end
+  return location
+end
+
+---@param all_comments? Comment[]
+---@return string
+function M.generate_markdown(all_comments)
+  all_comments = all_comments or store.get_all()
 
   if #all_comments == 0 then
     return "No comments yet."
@@ -24,21 +40,7 @@ function M.generate_markdown()
   -- Numbered list of comments
   for i, comment in ipairs(all_comments) do
     local type_name = string.upper(comment.type)
-    local location
-    local is_old = (comment.side or "new") == "old"
-    if comment.line == 0 then
-      location = comment.file
-    elseif is_old then
-      if comment.line_end and comment.line_end ~= comment.line then
-        location = string.format("%s:~%d-~%d", comment.file, comment.line, comment.line_end)
-      else
-        location = string.format("%s:~%d", comment.file, comment.line)
-      end
-    elseif comment.line_end and comment.line_end ~= comment.line then
-      location = string.format("%s:%d-%d", comment.file, comment.line, comment.line_end)
-    else
-      location = string.format("%s:%d", comment.file, comment.line)
-    end
+    local location = M.location(comment)
     table.insert(lines, string.format("%d. **[%s]** `%s` - %s", i, type_name, location, comment.text))
   end
 
@@ -50,12 +52,13 @@ end
 ---@return string|nil markdown nil when there is nothing to export
 ---@return number count
 function M.deliver()
-  local count = store.count()
+  local comments = store.get_all()
+  local count = #comments
   if count == 0 then
     return nil, 0
   end
 
-  local markdown = M.generate_markdown()
+  local markdown = M.generate_markdown(comments)
   local cfg = config.get().export or {}
 
   if cfg.clipboard ~= false then
@@ -64,7 +67,7 @@ function M.deliver()
   end
 
   if type(cfg.on_export) == "function" then
-    local ok, err = pcall(cfg.on_export, markdown, store.get_all())
+    local ok, err = pcall(cfg.on_export, markdown, comments)
     if not ok then
       notify("export.on_export failed: " .. tostring(err), vim.log.levels.ERROR)
     end
@@ -147,8 +150,11 @@ function M.to_sidekick()
     return
   end
 
-  local markdown = M.generate_markdown()
-  sidekick_cli.send({ msg = markdown })
+  -- Sidekick expands braces in prompt templates. Send literal text chunks.
+  local text = vim.tbl_map(function(line)
+    return { { line } }
+  end, vim.split(M.generate_markdown(), "\n"))
+  sidekick_cli.send({ text = text })
   notify(string.format("Sent %d comment(s) to sidekick", count), vim.log.levels.INFO)
 end
 

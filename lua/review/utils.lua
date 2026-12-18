@@ -12,39 +12,50 @@ function M.normalize_path(path)
   return path
 end
 
----@type table<string, string|false> git root by directory (false = not a repo)
-local root_cache = {}
+local roots = {}
 
----Git root of `dir` (default: cwd), with symlinks resolved.
----@param dir? string
----@return string|nil
-function M.git_root(dir)
+local function current_project(dir)
   dir = dir or vim.fn.getcwd()
-  local cached = root_cache[dir]
-  if cached ~= nil then
-    return cached or nil
+  if not roots[dir] then
+    local git
+    if vim.fn.executable("git") == 1 then
+      local result = vim.fn.systemlist({ "git", "-C", dir, "rev-parse", "--show-toplevel" })
+      git = vim.v.shell_error == 0 and result[1] or nil
+    end
+    local root = git or dir
+    roots[dir] = { git = git, root = vim.uv.fs_realpath(root) or root }
   end
-  local result = vim.fn.systemlist({ "git", "-C", dir, "rev-parse", "--show-toplevel" })
-  local root = (vim.v.shell_error == 0 and result[1]) and (vim.uv.fs_realpath(result[1]) or result[1]) or false
-  root_cache[dir] = root
-  return root or nil
+  return roots[dir]
 end
 
----Path of `path` relative to the git root of the cwd, nil when it lives
----outside that repository (or there is no repository).
+function M.git_root(dir)
+  local project = current_project(dir)
+  return project.git and project.root
+end
+
+function M.project_root()
+  return current_project().root
+end
+
+-- Existing comment files use the path as Git prints it, including its separators.
+function M.storage_root()
+  local project = current_project()
+  return project.git or project.root
+end
+
 ---@param path string
 ---@return string|nil
 function M.relative_to_root(path)
-  local root = M.git_root()
-  if not root or not path or path == "" then
+  local root = M.project_root()
+  if not path or path == "" then
     return nil
   end
-  local abs = vim.uv.fs_realpath(vim.fn.fnamemodify(path, ":p")) or vim.fn.fnamemodify(path, ":p")
-  if abs == root then
-    return nil
-  end
-  if abs:sub(1, #root + 1) == root .. "/" then
-    return M.normalize_path(abs:sub(#root + 2))
+  local abs = vim.fn.fnamemodify(path, ":p")
+  root = vim.fs.normalize(root, { expand_env = false })
+  abs = vim.fs.normalize(vim.uv.fs_realpath(abs) or abs, { expand_env = false })
+  local prefix = root:gsub("/$", "") .. "/"
+  if abs ~= root and vim.startswith(abs, prefix) then
+    return abs:sub(#prefix + 1)
   end
   return nil
 end

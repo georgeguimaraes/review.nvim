@@ -12,6 +12,37 @@ local comments = require("review.comments")
 local initialized = false
 local augroup = nil
 
+local function refresh_session(ev)
+  local tab = ev.data and ev.data.tabpage or vim.api.nvim_get_current_tabpage()
+  if not vim.t[tab].review_active then
+    return
+  end
+  -- History selections do not emit CodeDiffFileSelect.
+  local history_file = ev.event == "BufWinEnter" or ev.match == "CodeDiffVirtualFileLoaded"
+  if history_file then
+    if not hooks.get_history(tab) or vim.t[tab].review_refresh_pending then
+      return
+    end
+    vim.t[tab].review_refresh_pending = true
+  end
+  -- CodeDiff announces the session before it replaces the placeholder buffers.
+  vim.defer_fn(function()
+    if history_file and vim.api.nvim_tabpage_is_valid(tab) then
+      vim.t[tab].review_refresh_pending = nil
+    end
+    if vim.api.nvim_get_current_tabpage() ~= tab or not require("codediff.ui.lifecycle").get_session(tab) then
+      return
+    end
+    if history_file or ev.match == "CodeDiffFileSelect" then
+      hooks.on_file_changed(tab)
+    else
+      hooks.on_session_created(tab)
+      require("review.reviewed").attach(tab)
+    end
+    keymaps.setup_keymaps(tab)
+  end, 100)
+end
+
 ---@param opts? ReviewConfig
 function M.setup(opts)
   if initialized then
@@ -21,46 +52,46 @@ function M.setup(opts)
   config.setup(opts)
   highlights.setup()
 
-  -- Set up autocmd to detect CodeDiff sessions
   augroup = vim.api.nvim_create_augroup("review", { clear = true })
 
-  vim.api.nvim_create_autocmd("TabEnter", {
+  vim.api.nvim_create_autocmd("TabLeave", {
     group = augroup,
     callback = function()
-      vim.defer_fn(function()
-        M._check_codediff_session()
-      end, 100)
+      if hooks.get_current_tabpage() then
+        hooks.on_tab_leave()
+      end
     end,
   })
 
-  vim.api.nvim_create_autocmd("TabClosed", {
-    group = augroup,
-    callback = function()
-      hooks.on_session_closed()
-    end,
-  })
-
-  -- Re-setup hooks when codediff recreates buffers (e.g. layout toggle)
+  vim.api.nvim_create_autocmd("TabEnter", { group = augroup, callback = refresh_session })
   vim.api.nvim_create_autocmd("User", {
     group = augroup,
-    pattern = "CodeDiffOpen",
-    callback = function()
-      vim.defer_fn(function()
-        M._check_codediff_session()
-      end, 100)
-    end,
+    pattern = { "CodeDiffOpen", "CodeDiffFileSelect", "CodeDiffVirtualFileLoaded" },
+    callback = refresh_session,
   })
 
-  -- On file selection, only refresh marks and keymaps — don't refocus
-  vim.api.nvim_create_autocmd("User", {
+  vim.api.nvim_create_autocmd("BufWinEnter", {
     group = augroup,
-    pattern = "CodeDiffFileSelect",
-    callback = function()
-      vim.defer_fn(function()
-        M._on_file_select()
-      end, 100)
-    end,
+    pattern = "codediff://*",
+    callback = refresh_session,
   })
+
+  local function load_project()
+    if not store.load() then
+      return
+    end
+    local marks = require("review.marks")
+    marks.clear_all()
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      marks.render_plain_buffer(vim.api.nvim_win_get_buf(win))
+    end
+  end
+
+  vim.api.nvim_create_autocmd({ "DirChanged", "WinEnter" }, {
+    group = augroup,
+    callback = load_project,
+  })
+  load_project()
 
   -- Notes live on ordinary files too: draw them whenever such a buffer shows up
   vim.api.nvim_create_autocmd("BufWinEnter", {
@@ -81,6 +112,14 @@ function M.setup(opts)
     end,
   })
 
+  -- A read (or :edit!) puts the file's text back, so notes go back to the stored lines
+  vim.api.nvim_create_autocmd("BufReadPost", {
+    group = augroup,
+    callback = function(ev)
+      require("review.marks").forget_positions(ev.buf)
+    end,
+  })
+
   -- Edits move the marks; on write, move the stored lines with them
   vim.api.nvim_create_autocmd("BufWritePost", {
     group = augroup,
@@ -91,45 +130,25 @@ function M.setup(opts)
     end,
   })
 
+  -- Comment boxes wrap to the window width: draw them again when it changes
+  vim.api.nvim_create_autocmd({ "WinResized", "VimResized" }, {
+    group = augroup,
+    callback = function()
+      local marks = require("review.marks")
+      marks.refresh()
+      local orig_buf, mod_buf = hooks.get_buffers()
+      store.load()
+      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local buf = vim.api.nvim_win_get_buf(win)
+        local file = hooks.plain_buffer_file(buf)
+        if file and buf ~= orig_buf and buf ~= mod_buf and #store.get_for_file(file) > 0 then
+          marks.render_for_buffer(buf, "new", file)
+        end
+      end
+    end,
+  })
+
   initialized = true
-end
-
--- Handle file selection: refresh hooks/keymaps without stealing focus
-function M._on_file_select()
-  local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
-  if not ok then
-    return
-  end
-
-  local tabpage = vim.api.nvim_get_current_tabpage()
-  local sess = lifecycle.get_session(tabpage)
-  if not sess then
-    return
-  end
-
-  hooks.on_file_changed(tabpage)
-  keymaps.setup_keymaps(tabpage)
-end
-
--- Check if current tab is a CodeDiff session and set up hooks/keymaps
-function M._check_codediff_session()
-  local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
-  if not ok then
-    return
-  end
-
-  local tabpage = vim.api.nvim_get_current_tabpage()
-  local sess = lifecycle.get_session(tabpage)
-  if not sess then
-    return
-  end
-
-  -- Set up hooks
-  hooks.on_session_created(tabpage)
-
-  -- Set up keymaps (uses codediff's set_tab_keymap internally)
-  keymaps.setup_keymaps(tabpage)
-  require("review.reviewed").attach(tabpage)
 end
 
 ---Comments made on another branch are still in the per-repo store; say so
@@ -161,34 +180,29 @@ local function open_codediff(opts)
   store.load()
   notify_other_branch_comments()
 
-  vim.cmd({ cmd = "CodeDiff", args = opts.args })
-
-  -- Wait for CodeDiff to initialize, then set up our hooks
-  local attempts = 0
-  local max_attempts = 5
-  local function try_setup()
-    attempts = attempts + 1
-    local lifecycle_ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
-    if lifecycle_ok then
-      local tabpage = vim.api.nvim_get_current_tabpage()
-      local sess = lifecycle.get_session(tabpage)
-      if sess then
-        M._check_codediff_session()
-        return
-      end
-    end
-    if attempts < max_attempts then
-      vim.defer_fn(try_setup, 100)
-    end
+  -- CodeDiff creates its tab asynchronously and emits no event on failure.
+  -- Keep the wait inside this command so a later :CodeDiff cannot inherit it.
+  local origin = vim.api.nvim_get_current_tabpage()
+  local existing = {}
+  for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    existing[tab] = true
   end
-  vim.defer_fn(try_setup, 200)
-end
-
-local function open_codediff_with_revisions(rev1, rev2)
-  if rev1 and rev2 then
-    open_codediff({ args = { rev1, rev2 } })
-  else
-    open_codediff({ args = {} })
+  vim.cmd({ cmd = "CodeDiff", args = opts.args })
+  if not vim.api.nvim_tabpage_is_valid(origin) then
+    return
+  end
+  local lifecycle = require("codediff.ui.lifecycle")
+  local opened = vim.wait(1500, function()
+    local tab = vim.api.nvim_get_current_tabpage()
+    return not existing[tab] and lifecycle.get_session(tab) ~= nil
+  end, 10)
+  if opened then
+    vim.t.review_active = true
+    refresh_session({})
+    -- Switching diffs keeps the review's comments and marks.
+    if vim.api.nvim_tabpage_is_valid(origin) and vim.t[origin].review_active then
+      vim.cmd("tabclose " .. vim.api.nvim_tabpage_get_number(origin))
+    end
   end
 end
 
@@ -289,18 +303,17 @@ function M.open_branch(target, base)
 end
 
 function M.open()
-  open_codediff_with_revisions(nil, nil)
+  open_codediff({ args = {} })
 end
 
 function M.open_commits(rev1, rev2)
-  if rev1 then
-    open_codediff_with_revisions(rev2 and rev1 or (rev1 .. "^"), rev2 or rev1)
-    return
+  if rev2 then
+    open_codediff({ args = { rev1, rev2 } })
+  elseif rev1 and not rev1:find("..", 1, true) then
+    open_codediff({ args = { rev1 .. "^", rev1 } })
+  else
+    open_codediff({ args = { "history", rev1 } })
   end
-  local picker = require("review.picker")
-  picker.open(function(r1, r2)
-    open_codediff_with_revisions(r1, r2)
-  end)
 end
 
 ---Close the review: export, then (by default) archive and clear the comments
@@ -310,7 +323,6 @@ function M.close()
   local message = markdown and export.delivered_message(count) or nil
 
   vim.cmd("tabclose")
-  hooks.on_session_closed()
 
   if config.get().export.clear_on_close ~= false then
     if markdown then
@@ -370,30 +382,13 @@ function M.toggle_readonly()
   local cfg = config.get()
   cfg.codediff.readonly = not cfg.codediff.readonly
 
-  local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
-  if not ok then
-    return
-  end
-
   local tabpage = hooks.get_current_tabpage()
   if not tabpage then
     return
   end
 
-  local orig_buf, mod_buf = lifecycle.get_buffers(tabpage)
-
-  -- Update buffer readonly state
-  if orig_buf and vim.api.nvim_buf_is_valid(orig_buf) then
-    vim.api.nvim_set_option_value("modifiable", not cfg.codediff.readonly, { buf = orig_buf })
-    vim.api.nvim_set_option_value("readonly", cfg.codediff.readonly, { buf = orig_buf })
-  end
-  if mod_buf and vim.api.nvim_buf_is_valid(mod_buf) then
-    vim.api.nvim_set_option_value("modifiable", not cfg.codediff.readonly, { buf = mod_buf })
-    vim.api.nvim_set_option_value("readonly", cfg.codediff.readonly, { buf = mod_buf })
-  end
-
-  -- Re-setup keymaps with new readonly state
-  keymaps.clear_keymaps()
+  hooks.restore_buffer_options()
+  hooks.on_file_changed(tabpage)
   keymaps.setup_keymaps(tabpage)
 
   local mode = cfg.codediff.readonly and "readonly" or "edit"

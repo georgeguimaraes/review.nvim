@@ -13,14 +13,14 @@ Inspired by [tuicr](https://github.com/agavra/tuicr).
 - Comments on lines of a diff, with four types: Note, Suggestion, Issue and Praise
 - Comments on a range of lines
 - Signs, line highlights and boxes of virtual text for each comment
-- One comment store for each repository, kept across restarts
+- Notes that persist across restarts, with or without Git
 - An export to the clipboard when you close a review, then an archive of the comments
 - Markdown export for AI agents, with a callback for tmux, agents or files
 - A command to send the comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim)
-- A commit picker to review specific commits
+- A [history sidebar](#review-one-commit-at-a-time) with separate notes and review marks for each commit
 - A branch picker to review a branch against its base. The base is automatic, or you pick it. review.nvim uses the merge base and does not check out the branch.
 - Notes on any file, exported with the review comments
-- Files marked as reviewed: `r` marks a file and goes to the next one, and `<Tab>` skips reviewed files
+- Keyboard navigation that skips reviewed files or commits
 - The diff view of codediff.nvim
 
 ## Requirements
@@ -69,26 +69,31 @@ Some notes on this snippet:
 ```vim
 :Review              " Open codediff with comment keymaps (default)
 :Review open         " Same as :Review
-:Review commits      " Pick commits to review
+:Review commits      " Review recent commits individually
+:Review commits main..HEAD  " Review each commit on HEAD that main does not contain
 :Review commits SHA  " Review a single commit (diffs SHA^ against SHA)
-:Review commits REV1 REV2  " Review a revision range (no picker)
+:Review commits REV1 REV2  " Review the combined diff between two revisions
 :Review branch       " Pick a branch to review (and its base, with branch.pick_base)
 :Review branch TARGET [BASE]  " Review TARGET, such as origin/feature, against BASE (no picker)
 :Review note         " Add a note on the current line of any file (:'<,'>Review note for a range)
 :Review edit         " Edit the comment at the cursor
 :Review delete       " Delete the comment at the cursor
-:Review close        " Export, archive and clear the comments, then close
+:Review close        " Export comments and close the review
 :Review export       " Export the comments to the clipboard
 :Review preview      " Show the export in a split
 :Review sidekick     " Send the comments to sidekick.nvim
 :Review list         " List all comments
-:Review clear        " Archive and clear all comments
+:Review clear        " Archive comments and remove all review marks
 :Review toggle       " Toggle readonly and edit mode
 ```
 
 ## Workflow
 
-`:Review` opens your staged and unstaged changes in a side-by-side diff. The diff opens in a new tab, with a file panel on the left. `:Review commits` lets you pick commits instead. `:Review branch` shows a list of branches, with your current branch first.
+`:Review` opens your staged and unstaged changes in a side-by-side diff. The diff opens in a new tab, with a file panel on the left. `:Review branch` shows a list of branches, with your current branch first.
+
+If you run `:Review commits` or `:Review branch` in a review tab, the new diff replaces that tab only after it opens. You keep your comments and review marks. Run `:Review close` once to return to the editor.
+
+Run `:CodeDiff` directly to use CodeDiff with its own focus, keymaps, and editing settings. Review keymaps and read-only mode apply only while you are in a review tab. Press `gf` to edit the file in the previous tab. Return to the review tab to resume the review.
 
 When you review your current branch, review.nvim compares the merge base with your working tree. Thus, the diff includes your uncommitted changes. When you review a different branch, such as `origin/feature-x`, review.nvim compares commits and does not check out the branch.
 
@@ -113,54 +118,83 @@ When you finish a file, press `r`. The file gets a ✓ in the file panel, and th
 
 A `~` before the line number means the old (left) side of the diff.
 
+## Review one commit at a time
+
+Starting with v1.14.0, `:Review commits` opens CodeDiff’s history sidebar in place of the commit picker. The two dots between revisions select individual commits. A space selects one combined diff.
+
+| Command | What opens |
+|---|---|
+| `:Review commits` | The latest 100 non-merge commits, newest first |
+| `:Review commits main..HEAD` | Non-merge commits reachable from `HEAD` that are absent from `main` |
+| `:Review commits HEAD` | The diff between `HEAD` and its parent |
+| `:Review commits main HEAD` | One combined diff between `main` and `HEAD` |
+
+1. Run `:Review commits main..HEAD` on your feature branch.
+2. Press Enter on a commit in the sidebar to expand its file list.
+3. Press Enter on a file to compare it with the parent commit.
+4. Press `i` in the diff to add a comment.
+5. Press `r` when you finish the whole commit.
+
+A check mark appears beside the commit. The review advances to the next unreviewed commit. Press `r` on a marked commit to remove its mark. Use `<Tab>` and `<S-Tab>` to skip reviewed commits in either direction. Use `f` in the diff to hide or show the sidebar.
+
+The same line can have different notes in different commits. Use `:Review list` in the history tab to return to a note. If its commit falls outside the current range, open a range that includes it.
+
 ## Notes on any file
 
 ![review.nvim notes demo: leaving notes on files with no diff open, then seeing them in the review and the export](assets/notes.gif)
 
 *Notes added while reading files, with no diff open. The notes show in the review and in the export like all other comments.*
 
-You do not need a diff to add a comment. Run `:Review note` on a line of a file in the repository to open the comment popup. For a visual selection, use `:'<,'>Review note`. Notes show in the buffer while you read. They also show in the diff when you open a review, and they go into the same export as the other comments.
+You do not need a diff to add a comment. Run `:Review note` to add a note to the current line. For a visual selection, use `:'<,'>Review note`. Notes show in the buffer while you read. They also show in the diff when you open a review, and they go into the same export as the other comments.
 
 `:Review edit` and `:Review delete` work at the cursor in all buffers. `:Review list` also works with no diff open: pick a note to open its file at that line. Outside the diff, there are no default keymaps. The [installation](#installation) snippet maps `<leader>rn`, `<leader>re` and `<leader>rd` for these commands.
 
 Notes follow your edits. While the buffer is open, each note is attached to an extmark. When you write the file, review.nvim updates the stored line numbers. If you add lines above a note, the note stays on the same code.
 
-review.nvim finds files in the git repository of the Neovim working directory. It refuses a note on a file from a different repository.
+Inside a Git repository, you can add notes to files under the repository root. Outside Git, you can add notes to files under Neovim’s working directory. Use `:pwd` to see that directory.
+
+**Outside Git, each working directory has its own notes.** For example, if you add a note to `src/api.lua` and run `:cd src`, the note disappears from view. Run `:cd ..` to see it again.
 
 ## How comments are stored
 
-review.nvim keeps one comment store for each repository, in `~/.local/share/nvim/review/` (the Neovim data directory). Comments stay after a restart, so you can stop a review and continue it later.
+review.nvim saves comments in `~/.local/share/nvim/review/` (the Neovim data directory). Comments stay after a restart, so you can stop a review and continue it later.
 
-`q` (or `:Review close`) ends a review round. It exports the comments, moves the store to `archive/` with a timestamp and starts an empty store. `C` and `:Review export` only export, so you can examine the output during the review. `:Review clear` also archives the store. Archived files stay for 30 days.
+All branches in a Git repository share one comment store. The comment list and export include all saved comments, even when the history sidebar shows a smaller range. review.nvim warns you about comments from other branches.
 
-The store is for each repository, not for each branch. Thus, comments from a different branch stay in the store when you open a review on your branch. review.nvim tells you when this occurs ("Comments made on other branches: 2 from feature-x"). `:Review clear` removes these comments.
+A file mark applies to the exact contents of both sides of the diff. A history mark applies to the full commit hash. If you amend a commit, the new commit starts without the old notes or mark. The original notes keep their original hash.
 
-The reviewed marks are in a second file next to the store. `q` and `:Review clear` remove them with the comments. `C` keeps them. A mark is for the exact contents of both sides of the diff. If one side changes, the mark no longer applies.
+| Action | Comments and review marks |
+|---|---|
+| `C` or `:Review export` | Export comments and keep both comments and marks. |
+| `q` or `:Review close` | Export comments. By default, archive the comments and clear both comments and marks. |
+| `:Review clear` | Archive the comments and clear both comments and marks without exporting. |
 
-`export = { clear_on_close = false }` keeps the comments after you close the review. Versions before 1.10 worked like this. The first time you run this version, review.nvim copies the old per-branch file of your current branch into the new store.
+Set `export.clear_on_close = false` to keep comments and marks when you close the review. review.nvim keeps archived comments for 30 days. Exports and archives exclude review marks.
 
 ## Keybindings (in diff view)
+
+`r`, `<Tab>`, and `<S-Tab>` act on commits in history and on files in other diffs. The history sidebar also accepts `r`, `<Tab>`, and `<S-Tab>`.
 
 **Readonly mode** (default):
 | Key | Action |
 |-----|--------|
 | `i` | Add a comment (pick the type from a menu) |
 | `F` | Add a comment on the whole file |
-| `r` | Mark the file as reviewed and go to the next unreviewed file (press again to remove the mark) |
+| `r` | Mark the file or commit and advance, or remove its mark |
 | `d` | Delete the comment at the cursor |
 | `e` | Edit the comment at the cursor |
 | `c` | List all comments |
-| `f` | Show or hide the file panel |
+| `f` | Show or hide the file panel or history sidebar |
 | `R` | Toggle readonly and edit mode |
-| `<Tab>` | Next unreviewed file |
-| `<S-Tab>` | Previous unreviewed file |
+| `<Tab>` | Next unreviewed file or commit |
+| `<S-Tab>` | Previous unreviewed file or commit |
 | `]f` / `[f` | Next file and previous file, including reviewed files (from codediff) |
 | `]n` | Next comment |
 | `[n` | Previous comment |
 | `C` | Export to the clipboard and show a preview |
 | `S` | Send the comments to sidekick.nvim |
-| `<C-r>` | Archive and clear all comments |
-| `q` | Close: export, then archive and clear the comments |
+| `<C-r>` | Archive comments and remove all review marks |
+| `q` | Export and close the review (see [storage settings](#how-comments-are-stored)) |
 | `t` | Toggle the side-by-side and inline layouts |
 | `?` | Show the review.nvim help |
 | `g?` | Show the codediff help |
@@ -171,7 +205,7 @@ The reviewed marks are in a second file next to the store. `q` and `:Review clea
 | `<localleader>cc` | Add a comment (pick the type from a menu) |
 | `<localleader>cn/cs/ci/cp` | Add a Note, Suggestion, Issue or Praise |
 | `<localleader>cf` | Add a comment on the whole file |
-| `<localleader>cr` | Mark the file as reviewed and go to the next unreviewed file (press again to remove the mark) |
+| `<localleader>cr` | Mark the file or commit and advance, or remove its mark |
 | `<localleader>cd` | Delete the comment |
 | `<localleader>ce` | Edit the comment |
 
@@ -196,24 +230,24 @@ To disable a keymap, set it to `false`.
 | `add_issue` | `<localleader>ci` | Add an issue (edit mode) |
 | `add_praise` | `<localleader>cp` | Add a praise (edit mode) |
 | `add_file_comment` | `<localleader>cf` | Add a comment on the whole file (edit mode) |
-| `toggle_reviewed` | `<localleader>cr` | Mark the file as reviewed and go to the next unreviewed file, or remove the mark (edit mode) |
+| `toggle_reviewed` | `<localleader>cr` | Mark the file or commit and advance, or remove its mark (edit mode) |
 | `delete_comment` | `<localleader>cd` | Delete the comment (edit mode) |
 | `edit_comment` | `<localleader>ce` | Edit the comment (edit mode) |
 | `next_comment` | `]n` | Next comment |
 | `prev_comment` | `[n` | Previous comment |
-| `next_file` | `<Tab>` | Next unreviewed file |
-| `prev_file` | `<S-Tab>` | Previous unreviewed file |
-| `toggle_file_panel` | `f` | Show or hide the file panel |
+| `next_file` | `<Tab>` | Next unreviewed file or commit |
+| `prev_file` | `<S-Tab>` | Previous unreviewed file or commit |
+| `toggle_file_panel` | `f` | Show or hide the file panel or history sidebar |
 | `list_comments` | `c` | List all comments |
 | `export_clipboard` | `C` | Export to the clipboard |
 | `send_sidekick` | `S` | Send the comments to sidekick.nvim |
-| `clear_comments` | `<C-r>` | Archive and clear all comments |
-| `close` | `q` | Close: export, archive and clear |
+| `clear_comments` | `<C-r>` | Archive comments and remove all review marks |
+| `close` | `q` | Export comments and close the review |
 | `toggle_readonly` | `R` | Toggle readonly and edit mode |
 | `show_help` | `?` | Show the review.nvim help |
 | `readonly_add` | `i` | Add a comment (readonly mode) |
 | `readonly_add_file` | `F` | Add a comment on the whole file (readonly mode) |
-| `readonly_toggle_reviewed` | `r` | Mark the file as reviewed and go to the next unreviewed file, or remove the mark (readonly mode) |
+| `readonly_toggle_reviewed` | `r` | Mark the file or commit and advance, or remove its mark (readonly mode) |
 | `readonly_delete` | `d` | Delete the comment (readonly mode) |
 | `readonly_edit` | `e` | Edit the comment (readonly mode) |
 | `popup_submit` | `<C-s>` | Submit the comment (popup, insert mode and normal mode) |
@@ -223,13 +257,15 @@ To disable a keymap, set it to `false`.
 **Other options**
 | Option | Default | Meaning |
 |--------|---------|---------|
+| `codediff.focus_on_open` | `true` | Focus the modified pane when a review opens. Set this option to `false` to keep CodeDiff’s initial focus. |
 | `codediff.readonly` | `true` | Make the diff panes read-only and use the single-key mappings above |
 | `branch.base` | `nil` | The base for `:Review branch`. With `nil`, use `origin/HEAD`, then `main` or `master` |
 | `branch.pick_base` | `false` | After you pick a target, open a second picker for its base |
+| `export.sort` | `"file"` | Sort exports and the comment list by file and line, by creation time (`"created"`), or with a comparison function. |
 | `export.header` | The four-line header in [Export format](#export-format) | The text at the top of every export |
 | `export.clipboard` | `true` | Copy the export to the `+` and `*` registers |
 | `export.on_export` | `nil` | `function(markdown, comments)` that runs on every export |
-| `export.clear_on_close` | `true` | `q` archives and clears the comments after the export |
+| `export.clear_on_close` | `true` | `q` archives comments and removes all review marks after the export |
 
 An example setup:
 
@@ -254,12 +290,14 @@ require("review").setup({
   },
   codediff = {
     readonly = true,
+    focus_on_open = true,
   },
   branch = {
     base = "main",
     pick_base = false,
   },
   export = {
+    sort = "file",
     header = "Review feedback:\nPlease address every comment.",
     clipboard = true,
     on_export = nil,
@@ -270,7 +308,7 @@ require("review").setup({
 
 ## Export format
 
-The export is markdown for an AI chat:
+The export contains a numbered list of comments in Markdown.
 
 ```markdown
 I reviewed your code and have the following comments. Please address them.
@@ -280,12 +318,26 @@ Lines prefixed with ~ refer to the old (left) side of the diff.
 
 1. **[ISSUE]** `src/components/Button.tsx:23` - Wrapping onClick creates a new function every render
 2. **[SUGGESTION]** `src/utils/api.ts:~45` - The old implementation was cleaner
-3. **[PRAISE]** `src/hooks/useAuth.ts:12-18` - Clean implementation of the auth flow
+3. **[NOTE]** `a1b2c3d4:src/hooks/useAuth.ts:12-18` - Check the token expiry before retrying
 ```
 
-A `~` before a line number (for example, `:~45`) refers to the old (left) side of the diff. Range comments use `start-end`.
+History notes start with the first eight characters of the commit hash. In item 3, the note applies to lines 12 through 18 in commit `a1b2c3d4`. A `~` before a line number refers to the old side of the diff.
 
 `export.header` replaces the first four lines. A custom header also replaces the comment types and the `~` legend. If the reader needs them, explain them in your header.
+
+### Comment order
+
+By default, review.nvim sorts comments by file path and then by line number. To keep instructions in the order you wrote them across files, use this setting.
+
+```lua
+require("review").setup({
+  export = { sort = "created" },
+})
+```
+
+Editing a comment does not change its creation time. The export, preview, `on_export` callback, and comment list (`c` or `:Review list`) use the same order.
+
+For a custom order, set `export.sort` to a function that takes two comments. Return `true` when the first comment should come before the second.
 
 ## Export targets
 
@@ -303,7 +355,7 @@ require("review").setup({
 })
 ```
 
-`comments` is the list of comment tables (`file`, `line`, `line_end`, `side`, `type`, `text`). Use it to make your own format.
+`comments` is the list of comment tables (`file`, `line`, `line_end`, `side`, `type`, `text`). For history notes, `commit` contains the full commit hash. Use these fields to make your own format.
 
 ## Health check
 
