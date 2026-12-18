@@ -6,6 +6,27 @@
 * In history, `r` marks a whole commit. Notes and marks follow the commit hash. The comment list and exports show the first eight characters of the hash. [#64](https://github.com/georgeguimaraes/review.nvim/issues/64)
 * Set `export.sort = "created"` to keep comments in the order you wrote them. The default remains file path and line number. You can also supply a comparison function. [#70](https://github.com/georgeguimaraes/review.nvim/issues/70)
 
+## [1.14.0](https://github.com/georgeguimaraes/review.nvim/compare/v1.13.1...v1.14.0) (2026-12-18)
+
+
+### Features
+
+* Review individual commits in the CodeDiff history sidebar ([3232fc7](https://github.com/georgeguimaraes/review.nvim/commit/3232fc753ddd24c8bb8538328b676f6a8b67b795)), refs [#64](https://github.com/georgeguimaraes/review.nvim/issues/64)
+* Support creation order and custom sorting for comments ([75167df](https://github.com/georgeguimaraes/review.nvim/commit/75167df158ad38b0d7466ab2bbe71e9e245337ac)), refs [#70](https://github.com/georgeguimaraes/review.nvim/issues/70)
+
+
+### Bug Fixes
+
+* Move the history cursor before loading commit files ([e62e6a6](https://github.com/georgeguimaraes/review.nvim/commit/e62e6a68db38151fd34896aa07193c5a3a3d10bf))
+* Navigate to the nearest comment within the current file ([bc98145](https://github.com/georgeguimaraes/review.nvim/commit/bc9814593ddfc1005e1cad577dae402a6d6de31d))
+* Replace the current review tab when switching diffs ([2e95475](https://github.com/georgeguimaraes/review.nvim/commit/2e95475adc8480225079104549ad758b4681f21d)), refs [#65](https://github.com/georgeguimaraes/review.nvim/issues/65)
+* Send review comments to Sidekick as literal text ([33b12ac](https://github.com/georgeguimaraes/review.nvim/commit/33b12acc7434b6122225a20778230a1a8ecccbb3))
+
+
+### Documentation
+
+* Explain commit reviews, tab replacement, and comment sorting ([dedb6b6](https://github.com/georgeguimaraes/review.nvim/commit/dedb6b676d1e0d673aae0217b43f3edb6700d4d3))
+
 ## [1.13.1](https://github.com/georgeguimaraes/review.nvim/compare/v1.13.0...v1.13.1) (2026-12-18)
 
 
