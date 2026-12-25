@@ -6,6 +6,13 @@
 * In history, `r` marks a whole commit. Notes and marks follow the commit hash. The comment list and exports show the first eight characters of the hash. [#64](https://github.com/georgeguimaraes/review.nvim/issues/64)
 * Set `export.sort = "created"` to keep comments in the order you wrote them. The default remains file path and line number. You can also supply a comparison function. [#70](https://github.com/georgeguimaraes/review.nvim/issues/70)
 
+## [1.14.2](https://github.com/georgeguimaraes/review.nvim/compare/v1.14.1...v1.14.2) (2026-12-25)
+
+
+### Miscellaneous
+
+* **deps:** Update release-please-action to 5.0.4 ([0408bcc](https://github.com/georgeguimaraes/review.nvim/commit/0408bcc5d33b692fc783ccb89ce7137460fbbbfb))
+
 ## [1.14.1](https://github.com/georgeguimaraes/review.nvim/compare/v1.14.0...v1.14.1) (2026-12-18)
 
 
